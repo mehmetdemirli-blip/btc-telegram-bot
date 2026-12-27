@@ -5,8 +5,6 @@ from flask import Flask
 import requests
 import telebot
 
-# Token'ı Render Environment Variables'da TOKEN olarak tanımlaman en güvenlisidir.
-# Şimdilik sorunsuz çalışması için mevcut token yedek olarak bırakıldı.
 TOKEN = os.environ.get(
     "TOKEN", "9167674098:AAHmzWHQOp9ABaQHq0Hhldj3_nKy_DPNrvs"
 )
@@ -18,7 +16,11 @@ app = Flask(__name__)
 son_al_alarmi = 0
 son_sat_alarmi = 0
 
-# Önce Binance Global denenir; Render IP kısıtı olursa Binance US devreye girer
+# Özel fiyat alarmları listesi:
+# Her eleman: {"chat_id": int, "sembol": "BTCUSDT", "hedef": float, "yon": "UST"|"ALT"}
+ozel_alarmlar = []
+alarm_lock = threading.Lock()
+
 BINANCE_ENDPOINTS = [
     "https://api.binance.com",
     "https://api.binance.us",
@@ -27,7 +29,7 @@ BINANCE_ENDPOINTS = [
 
 @app.route("/")
 def home():
-    return "Demirlee BTC Bot 7/24 Aktif (Binance Entegreli)!"
+    return "Demirlee Kripto Bot 7/24 Aktif (Binance Çoklu Coin + Alarm)!"
 
 
 def binance_get(path):
@@ -39,11 +41,32 @@ def binance_get(path):
                 return r.json(), base_url
         except Exception as e:
             son_hata = e
-    raise Exception(f"Binance bağlantı hatası: {son_hata}")
+    raise Exception(f"Binance bağlantı hatası veya geçersiz coin: {son_hata}")
 
 
-def veri_cek_ve_hesapla():
-    ticker, kaynak = binance_get("/api/v3/ticker/24hr?symbol=BTCUSDT")
+def sembol_duzenle(metin):
+    s = metin.strip().upper().replace("/", "")
+    if not s.endswith("USDT"):
+        s += "USDT"
+    return s
+
+
+def fiyat_formatla(fiyat):
+    if fiyat >= 100:
+        return f"${fiyat:,.2f}"
+    elif fiyat >= 1:
+        return f"${fiyat:,.3f}"
+    else:
+        return f"${fiyat:,.6f}"
+
+
+def fiyat_cek(sembol):
+    data, _ = binance_get(f"/api/v3/ticker/price?symbol={sembol}")
+    return float(data["price"])
+
+
+def veri_cek_ve_hesapla(sembol="BTCUSDT"):
+    ticker, kaynak = binance_get(f"/api/v3/ticker/24hr?symbol={sembol}")
 
     fiyat = float(ticker["lastPrice"])
     degisim = float(ticker["priceChangePercent"])
@@ -51,7 +74,7 @@ def veri_cek_ve_hesapla():
     dusuk = float(ticker["lowPrice"])
 
     klines, _ = binance_get(
-        "/api/v3/klines?symbol=BTCUSDT&interval=15m&limit=50"
+        f"/api/v3/klines?symbol={sembol}&interval=15m&limit=50"
     )
     kapanislar = [float(k[4]) for k in klines]
     hacimler = [float(k[5]) for k in klines]
@@ -69,9 +92,13 @@ def veri_cek_ve_hesapla():
     # SMA20
     sma20 = sum(kapanislar[-20:]) / 20
 
-    # Hacim Kontrolü (Son mum vs Son 20 mum ortalaması)
+    # Hacim Kontrolü
     son_hacim = hacimler[-1]
-    ort_hacim = sum(hacimler[-21:-1]) / 20 if len(hacimler) >= 21 else sum(hacimler) / len(hacimler)
+    ort_hacim = (
+        sum(hacimler[-21:-1]) / 20
+        if len(hacimler) >= 21
+        else sum(hacimler) / len(hacimler)
+    )
     hacim_orani = ((son_hacim / ort_hacim) - 1) * 100 if ort_hacim > 0 else 0
 
     borsa_adi = "Binance Global" if "binance.com" in kaynak else "Binance US"
@@ -79,7 +106,7 @@ def veri_cek_ve_hesapla():
     return fiyat, degisim, yuksek, dusuk, rsi, sma20, hacim_orani, borsa_adi
 
 
-def btc_analiz_getir():
+def coin_analiz_getir(sembol="BTCUSDT"):
     try:
         (
             fiyat,
@@ -90,7 +117,9 @@ def btc_analiz_getir():
             sma20,
             hacim_orani,
             borsa_adi,
-        ) = veri_cek_ve_hesapla()
+        ) = veri_cek_ve_hesapla(sembol)
+
+        coin_adi = sembol.replace("USDT", "")
 
         if hacim_orani >= 30:
             hacim_durum = f"🔥 Güçlü (+%{hacim_orani:.0f})"
@@ -102,16 +131,16 @@ def btc_analiz_getir():
         if rsi < 35 and fiyat < sma20:
             karar = "🟢 GÜÇLÜ AL (Dip Bölgesi)"
             aksiyon = (
-                f"Alım Aralığı: `${fiyat * 0.995:,.2f}` - `${fiyat:,.2f}`\n"
-                f"🎯 Satış Hedefi (Kâr Al): `${fiyat * 1.025:,.2f}`\n"
-                f"🛑 Zarar Kes (Stop): `${fiyat * 0.985:,.2f}`"
+                f"Alım Aralığı: `{fiyat_formatla(fiyat * 0.995)}` - `{fiyat_formatla(fiyat)}`\n"
+                f"🎯 Satış Hedefi (Kâr Al): `{fiyat_formatla(fiyat * 1.025)}`\n"
+                f"🛑 Zarar Kes (Stop): `{fiyat_formatla(fiyat * 0.985)}`"
             )
         elif rsi < 45 and fiyat > sma20:
             karar = "🟢 AL (Yukarı Momentum Başladı)"
             aksiyon = (
-                f"Alım Referansı: `${fiyat:,.2f}`\n"
-                f"🎯 Satış Hedefi (Kâr Al): `${fiyat * 1.02:,.2f}`\n"
-                f"🛑 Zarar Kes (Stop): `${sma20 * 0.99:,.2f}`"
+                f"Alım Referansı: `{fiyat_formatla(fiyat)}`\n"
+                f"🎯 Satış Hedefi (Kâr Al): `{fiyat_formatla(fiyat * 1.02)}`\n"
+                f"🛑 Zarar Kes (Stop): `{fiyat_formatla(sma20 * 0.99)}`"
             )
         elif rsi > 65:
             karar = "🔴 SAT / KÂR AL (Tepe Bölgesi)"
@@ -122,20 +151,20 @@ def btc_analiz_getir():
         else:
             karar = "🟡 BEKLE (Net Sinyal Yok)"
             aksiyon = (
-                f"Piyasa yatayda. Alım için `${sma20 * 0.99:,.2f}` altı veya RSI < 35;\n"
+                f"Piyasa yatayda. Alım için `{fiyat_formatla(sma20 * 0.99)}` altı veya RSI < 35;\n"
                 "Satış için RSI > 65 beklenebilir."
             )
 
         mesaj = (
-            f"📊 *DEMİRLEE BTC ANALİZ ({borsa_adi})*\n"
+            f"📊 *DEMİRLEE {coin_adi} ANALİZ ({borsa_adi})*\n"
             f"━━━━━━━━━━━━━━━━━━\n"
-            f"💰 *Fiyat:* `${fiyat:,.2f}`\n"
+            f"💰 *Fiyat:* `{fiyat_formatla(fiyat)}`\n"
             f"📈 *24s Değişim:* `%{degisim:.2f}`\n"
-            f"🔼 *24s En Yüksek:* `${yuksek:,.2f}`\n"
-            f"🔽 *24s En Düşük:* `${dusuk:,.2f}`\n"
+            f"🔼 *24s En Yüksek:* `{fiyat_formatla(yuksek)}`\n"
+            f"🔽 *24s En Düşük:* `{fiyat_formatla(dusuk)}`\n"
             f"━━━━━━━━━━━━━━━━━━\n"
             f"📏 *RSI (15dk):* `{rsi:.1f}`\n"
-            f"〰️ *SMA20 (15dk):* `${sma20:,.2f}`\n"
+            f"〰️ *SMA20 (15dk):* `{fiyat_formatla(sma20)}`\n"
             f"📊 *Hacim (15dk):* {hacim_durum}\n"
             f"━━━━━━━━━━━━━━━━━━\n"
             f"🚦 *SİNYAL:* *{karar}*\n\n"
@@ -143,73 +172,60 @@ def btc_analiz_getir():
             f"_*Yatırım tavsiyesi değildir, teknik indikatör çıktısıdır._"
         )
         return mesaj
-    except Exception as e:
-        return f"Hata oluştu: {e}"
+    except Exception:
+        return (
+            f"❌ `{sembol}` bulunamadı veya Binance'ten veri alınamadı.\n"
+            f"Örnek kullanım: `/analiz eth` veya `/analiz sol`"
+        )
 
 
 def otomatik_alarm_dongusu():
     global son_al_alarmi, son_sat_alarmi
     while True:
+        # 1) BTC Otomatik RSI Alarmı
         try:
-            fiyat, degisim, yuksek, dusuk, rsi, sma20, hacim_orani, _ = veri_cek_ve_hesapla()
+            fiyat, _, _, _, rsi, _, _, _ = veri_cek_ve_hesapla("BTCUSDT")
             simdi = time.time()
 
             if rsi < 35 and (simdi - son_al_alarmi > 3600):
                 mesaj = (
-                    f"🚨 *OTOMATİK ALARM: AL FIRSATI*\n"
+                    f"🚨 *OTOMATİK ALARM: BTC AL FIRSATI*\n"
                     f"━━━━━━━━━━━━━━━━━━\n"
-                    f"💰 *Fiyat:* `${fiyat:,.2f}`\n"
+                    f"💰 *Fiyat:* `{fiyat_formatla(fiyat)}`\n"
                     f"📏 *RSI (15dk):* `{rsi:.1f}` (35 altına indi!)\n"
-                    f"🎯 *Hedef (Kâr Al):* `${fiyat * 1.025:,.2f}`\n"
-                    f"🛑 *Stop-Loss:* `${fiyat * 0.985:,.2f}`"
+                    f"🎯 *Hedef (Kâr Al):* `{fiyat_formatla(fiyat * 1.025)}`\n"
+                    f"🛑 *Stop-Loss:* `{fiyat_formatla(fiyat * 0.985)}`"
                 )
                 bot.send_message(SENIN_CHAT_ID, mesaj, parse_mode="Markdown")
                 son_al_alarmi = simdi
 
             elif rsi > 65 and (simdi - son_sat_alarmi > 3600):
                 mesaj = (
-                    f"🚨 *OTOMATİK ALARM: SAT / KÂR AL*\n"
+                    f"🚨 *OTOMATİK ALARM: BTC SAT / KÂR AL*\n"
                     f"━━━━━━━━━━━━━━━━━━\n"
-                    f"💰 *Fiyat:* `${fiyat:,.2f}`\n"
+                    f"💰 *Fiyat:* `{fiyat_formatla(fiyat)}`\n"
                     f"📏 *RSI (15dk):* `{rsi:.1f}` (65 üstüne çıktı!)\n"
                     f"💡 *Not:* Elinde varsa kâr realizasyonu düşünülebilir."
                 )
                 bot.send_message(SENIN_CHAT_ID, mesaj, parse_mode="Markdown")
                 son_sat_alarmi = simdi
-
         except Exception as e:
-            print(f"Alarm kontrol hatası: {e}")
+            print(f"Otomatik RSI alarm hatası: {e}")
 
-        time.sleep(300)
+        # 2) Kullanıcı Özel Fiyat Alarmları
+        try:
+            with alarm_lock:
+                kontrol_listesi = list(ozel_alarmlar)
 
-
-@bot.message_handler(commands=["start", "btc", "analiz"])
-def analiz_gonder(message):
-    bot.reply_to(message, "⏳ Binance verisi çekiliyor...")
-    rapor = btc_analiz_getir()
-    bot.send_message(message.chat.id, rapor, parse_mode="Markdown")
-
-
-@bot.message_handler(func=lambda m: True)
-def genel_cevap(message):
-    if message.text and (
-        "btc" in message.text.lower() or "analiz" in message.text.lower()
-    ):
-        analiz_gonder(message)
-    else:
-        bot.send_message(
-            message.chat.id,
-            "Anlık analiz için `/analiz` veya `btc` yazman yeterli.",
-            parse_mode="Markdown",
-        )
-
-
-def botu_calistir():
-    bot.infinity_polling(skip_pending=True)
-
-
-if __name__ == "__main__":
-    threading.Thread(target=otomatik_alarm_dongusu, daemon=True).start()
-    threading.Thread(target=botu_calistir, daemon=True).start()
-    port = int(os.environ.get("PORT", 10000))
-    app.run(host="0.0.0.0", port=port)
+            tetiklenenler = []
+            for alarm in kontrol_listesi:
+                try:
+                    anlik = fiyat_cek(alarm["sembol"])
+                    if (alarm["yon"] == "UST" and anlik >= alarm["hedef"]) or (
+                        alarm["yon"] == "ALT" and anlik <= alarm["hedef"]
+                    ):
+                        coin_adi = alarm["sembol"].replace("USDT", "")
+                        yon_yazi = "üstüne çıktı 📈" if alarm["yon"] == "UST" else "altına düştü 📉"
+                        bot.send_message(
+                            alarm["chat_id"],
+                            (
