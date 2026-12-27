@@ -300,4 +300,119 @@ def yardim_gonder(message):
 def btc_gonder(message):
   coin_bekleyenler.discard(message.chat.id)
   bot.reply_to(message, "⏳ BTC verisi Binance'ten çekiliyor...")
-  rapor = coin_analiz_
+  rapor = coin_analiz_getir("BTCUSDT")
+  bot.send_message(message.chat.id, rapor, parse_mode="Markdown")
+
+
+@bot.message_handler(commands=["analiz"])
+def analiz_gonder(message):
+  coin_bekleyenler.discard(message.chat.id)
+  parcalar = message.text.split()
+  if len(parcalar) >= 2:
+    sembol = sembol_duzenle(parcalar[1])
+    coin_adi = sembol.replace("USDT", "")
+    bot.reply_to(message, f"⏳ {coin_adi} verisi Binance'ten çekiliyor...")
+    rapor = coin_analiz_getir(sembol)
+    bot.send_message(message.chat.id, rapor, parse_mode="Markdown")
+  else:
+    bot.send_message(
+        message.chat.id,
+        "🔎 *Hangi coini analiz edeyim?*\nAşağıdan seçebilir veya başka bir coin"
+        " yazabilirsin:",
+        parse_mode="Markdown",
+        reply_markup=coin_secim_butonlari(),
+    )
+
+
+@bot.callback_query_handler(func=lambda call: call.data.startswith("coin_"))
+def coin_buton_islem(call):
+  secim = call.data.replace("coin_", "")
+  chat_id = call.message.chat.id
+  bot.answer_callback_query(call.id)
+
+  if secim == "OZEL":
+    coin_bekleyenler.add(chat_id)
+    bot.send_message(
+        chat_id,
+        "✍️ Analiz etmek istediğin coinin kodunu yaz (örnek: `bnb`, `link`,"
+        " `pepe`):",
+        parse_mode="Markdown",
+    )
+  else:
+    coin_bekleyenler.discard(chat_id)
+    sembol = sembol_duzenle(secim)
+    bot.send_message(chat_id, f"⏳ {secim} verisi Binance'ten çekiliyor...")
+    rapor = coin_analiz_getir(sembol)
+    bot.send_message(chat_id, rapor, parse_mode="Markdown")
+
+
+@bot.message_handler(commands=["alarm"])
+def alarm_kur(message):
+  coin_bekleyenler.discard(message.chat.id)
+  parcalar = message.text.split()
+  if len(parcalar) == 2:
+    sembol = "BTCUSDT"
+    hedef_str = parcalar[1]
+  elif len(parcalar) >= 3:
+    sembol = sembol_duzenle(parcalar[1])
+    hedef_str = parcalar[2]
+  else:
+    bot.reply_to(
+        message,
+        "⚠️ Kullanım örneği:\n`/alarm 98000` (BTC için)\n`/alarm eth 3500` (ETH"
+        " için)",
+        parse_mode="Markdown",
+    )
+    return
+
+  try:
+    hedef = float(hedef_str.replace(",", "."))
+    anlik = fiyat_cek(sembol)
+    yon = "UST" if hedef > anlik else "ALT"
+    yon_yazi = "üstüne çıkınca" if yon == "UST" else "altına düşünce"
+
+    with alarm_lock:
+      ozel_alarmlar.append({
+          "chat_id": message.chat.id,
+          "sembol": sembol,
+          "hedef": hedef,
+          "yon": yon,
+      })
+
+    coin_adi = sembol.replace("USDT", "")
+    bot.send_message(
+        message.chat.id,
+        (
+            f"✅ *Alarm Kuruldu!*\n"
+            f"🪙 *Coin:* `{coin_adi}`\n"
+            f"💰 *Şu An:* `{fiyat_formatla(anlik)}`\n"
+            f"🎯 *Hedef:* `{fiyat_formatla(hedef)}` ({yon_yazi} haber vereceğim)"
+        ),
+        parse_mode="Markdown",
+    )
+  except Exception:
+    bot.reply_to(
+        message,
+        "❌ Geçersiz coin veya fiyat girdin.\nÖrnek: `/alarm 98000` veya"
+        " `/alarm sol 210`",
+        parse_mode="Markdown",
+    )
+
+
+@bot.message_handler(commands=["alarmlar"])
+def alarmlari_goster(message):
+  coin_bekleyenler.discard(message.chat.id)
+  with alarm_lock:
+    kullanici_alarmlari = [
+        a for a in ozel_alarmlar if a["chat_id"] == message.chat.id
+    ]
+
+  if not kullanici_alarmlari:
+    bot.send_message(
+        message.chat.id,
+        "📭 Kurulu özel alarmın yok.\nKurmak için örnek: `/alarm 98000`",
+        parse_mode="Markdown",
+    )
+    return
+
+  satirlar = ["🔔 *Aktif Özel Alarml
