@@ -14,19 +14,11 @@ SENIN_CHAT_ID = 1580643378
 bot = telebot.TeleBot(TOKEN)
 app = Flask(__name__)
 
-son_al_alarmi = 0
-son_sat_alarmi = 0
-ozel_alarmlar = []
-alarm_lock = threading.Lock()
 coin_bekleyenler = set()
+liste_lock = threading.Lock()
 
-# Volume Spike & Pump/Dump tarama listesi ve spam önleme hafızası
-TARAMA_COINLERI = [
-    "BTCUSDT", "ETHUSDT", "SOLUSDT", "ADAUSDT", "AVAXUSDT",
-    "XRPUSDT", "DOGEUSDT", "BNBUSDT", "LINKUSDT", "SUIUSDT",
-    "PEPEUSDT", "ARBUSDT", "OPUSDT", "DOTUSDT", "LTCUSDT",
-]
-son_spike_uyari = {}
+# Başlangıçta senin tarama listen (/ekle ve /cikar ile değiştirebilirsin)
+tarama_listesi = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
 son_pump_uyari = {}
 TARAMA_BEKLEME_SN = 1800  # Aynı coin için 30 dk bekleme
 
@@ -67,11 +59,6 @@ def fiyat_formatla(fiyat):
     return f"${fiyat:,.3f}"
   else:
     return f"${fiyat:,.6f}"
-
-
-def fiyat_cek(sembol):
-  data, _ = binance_get(f"/api/v3/ticker/price?symbol={sembol}")
-  return float(data["price"])
 
 
 def bollinger_hesapla(kapanislar, periyot=20, carp=2):
@@ -133,23 +120,13 @@ def veri_cek_ve_hesapla(sembol="BTCUSDT"):
   return fiyat, degisim, yuksek, dusuk, rsi, sma20, hacim_orani, borsa_adi, bb_ust, bb_alt, bb_genislik, bb_durum
 
 
-def anomali_kontrol(sembol):
-  klines, _ = binance_get(f"/api/v3/klines?symbol={sembol}&interval=5m&limit=25")
+def pump_dump_kontrol(sembol):
+  klines, _ = binance_get(f"/api/v3/klines?symbol={sembol}&interval=5m&limit=6")
   kapanislar = [float(k[4]) for k in klines]
-  hacimler = [float(k[5]) for k in klines]
-
   anlik_fiyat = kapanislar[-1]
-  # 5 dakikalık ve 15 dakikalık değişim (%)
   degisim_5dk = ((anlik_fiyat / kapanislar[-2]) - 1) * 100 if len(kapanislar) >= 2 and kapanislar[-2] > 0 else 0
   degisim_15dk = ((anlik_fiyat / kapanislar[-4]) - 1) * 100 if len(kapanislar) >= 4 and kapanislar[-4] > 0 else 0
-
-  # Son tamamlanan 5dk mum + güncel 5dk mumdan büyük olanı al (hacim patlamasını kaçırmamak için)
-  gecmis_hacim = hacimler[:-2]
-  ort_hacim_5dk = sum(gecmis_hacim) / len(gecmis_hacim) if gecmis_hacim else 0
-  guncel_hacim = max(hacimler[-1], hacimler[-2]) if len(hacimler) >= 2 else hacimler[-1]
-  hacim_kati = (guncel_hacim / ort_hacim_5dk) if ort_hacim_5dk > 0 else 1.0
-
-  return anlik_fiyat, degisim_5dk, degisim_15dk, hacim_kati
+  return anlik_fiyat, degisim_5dk, degisim_15dk
 
 
 def coin_analiz_getir(sembol="BTCUSDT"):
@@ -157,9 +134,7 @@ def coin_analiz_getir(sembol="BTCUSDT"):
     fiyat, degisim, yuksek, dusuk, rsi, sma20, hacim_orani, borsa_adi, bb_ust, bb_alt, bb_genislik, bb_durum = veri_cek_ve_hesapla(sembol)
     coin_adi = sembol.replace("USDT", "")
 
-    if hacim_orani >= 200:
-      hacim_durum = f"🚨 PATLAMA (+%{hacim_orani:.0f})"
-    elif hacim_orani >= 30:
+    if hacim_orani >= 30:
       hacim_durum = f"🔥 Güçlü (+%{hacim_orani:.0f})"
     elif hacim_orani >= -20:
       hacim_durum = f"➖ Normal (%{hacim_orani:+.0f})"
@@ -272,71 +247,16 @@ def coin_secim_butonlari():
   return markup
 
 
-def otomatik_alarm_dongusu():
-  global son_al_alarmi, son_sat_alarmi
+def otomatik_tarayici_dongusu():
   while True:
     simdi = time.time()
+    with liste_lock:
+      aktif_liste = list(tarama_listesi)
 
-    # 1) BTC Otomatik RSI Alarmı
-    try:
-      fiyat, _, _, _, rsi, _, _, _, _, _, _, _ = veri_cek_ve_hesapla("BTCUSDT")
-      if rsi < 35 and (simdi - son_al_alarmi > 3600):
-        mesaj = f"🚨 *OTOMATİK ALARM: BTC AL FIRSATI*\n━━━━━━━━━━━━━━━━━━\n💰 *Fiyat:* `{fiyat_formatla(fiyat)}`\n📏 *RSI (15dk):* `{rsi:.1f}` (35 altına indi!)\n🎯 *Hedef (Kâr Al):* `{fiyat_formatla(fiyat * 1.025)}`\n🛑 *Stop-Loss:* `{fiyat_formatla(fiyat * 0.985)}`"
-        bot.send_message(SENIN_CHAT_ID, mesaj, parse_mode="Markdown")
-        son_al_alarmi = simdi
-      elif rsi > 65 and (simdi - son_sat_alarmi > 3600):
-        mesaj = f"🚨 *OTOMATİK ALARM: BTC SAT / KÂR AL*\n━━━━━━━━━━━━━━━━━━\n💰 *Fiyat:* `{fiyat_formatla(fiyat)}`\n📏 *RSI (15dk):* `{rsi:.1f}` (65 üstüne çıktı!)\n💡 *Not:* Elinde varsa kâr realizasyonu düşünülebilir."
-        bot.send_message(SENIN_CHAT_ID, mesaj, parse_mode="Markdown")
-        son_sat_alarmi = simdi
-    except Exception as e:
-      print(f"Otomatik RSI alarm hatası: {e}")
-
-    # 2) Kullanıcı Özel Fiyat Alarmları
-    try:
-      with alarm_lock:
-        kontrol_listesi = list(ozel_alarmlar)
-
-      tetiklenenler = []
-      for alarm in kontrol_listesi:
-        try:
-          anlik = fiyat_cek(alarm["sembol"])
-          kosul_ust = alarm["yon"] == "UST" and anlik >= alarm["hedef"]
-          kosul_alt = alarm["yon"] == "ALT" and anlik <= alarm["hedef"]
-          if kosul_ust or kosul_alt:
-            coin_adi = alarm["sembol"].replace("USDT", "")
-            yon_yazi = "üstüne çıktı 📈" if alarm["yon"] == "UST" else "altına düştü 📉"
-            mesaj = f"🔔 *FİYAT ALARMI ÇALDI!*\n━━━━━━━━━━━━━━━━━━\n🪙 *Coin:* `{coin_adi}`\n🎯 *Hedef:* `{fiyat_formatla(alarm['hedef'])}`\n💰 *Anlık Fiyat:* `{fiyat_formatla(anlik)}`\nℹ️ Fiyat hedefinin {yon_yazi}"
-            bot.send_message(alarm["chat_id"], mesaj, parse_mode="Markdown")
-            tetiklenenler.append(alarm)
-        except Exception as e:
-          print(f"Özel alarm kontrol hatası ({alarm['sembol']}): {e}")
-
-      if tetiklenenler:
-        with alarm_lock:
-          for t in tetiklenenler:
-            if t in ozel_alarmlar:
-              ozel_alarmlar.remove(t)
-    except Exception as e:
-      print(f"Özel alarm döngü hatası: {e}")
-
-    # 3) Volume Spike (Ani Hacim Patlaması) & Pump/Dump Tarayıcı
-    for sembol in TARAMA_COINLERI:
+    for sembol in aktif_liste:
       try:
-        anlik, deg_5, deg_15, hacim_kati = anomali_kontrol(sembol)
+        anlik, deg_5, deg_15 = pump_dump_kontrol(sembol)
         coin_adi = sembol.replace("USDT", "")
-
-        # Volume Spike: Normalin 3 katı veya fazlası
-        if hacim_kati >= 3.0 and (simdi - son_spike_uyari.get(sembol, 0) > TARAMA_BEKLEME_SN):
-          mesaj = (
-              f"🌊 *VOLUME SPIKE (Ani Hacim Patlaması)!*\n"
-              f"━━━━━━━━━━━━━━━━━━\n"
-              f"🪙 *Coin:* `{coin_adi}`\n"
-              f"💰 *Fiyat:* `{fiyat_formatla(anlik)}`\n"
-              f"📊 *Hacim:* Normalin **`{hacim_kati:.1f}x`** katı!\n"
-              f"⏱️ *5dk Değişim:* `%{deg_5:+.2f}` | *15dk:* `%{deg_15:+.2f}`"
-          )
-          bot.send_message(SENIN_CHAT_ID, mesaj, parse_mode="Markdown")
-          son_spike_uyari[sembol] = simdi
 
         # Pump / Dump: 5dk'da >= %3 veya 15dk'da >= %4
         if (abs(deg_5) >= 3.0 or abs(deg_15) >= 4.0) and (simdi - son_pump_uyari.get(sembol, 0) > TARAMA_BEKLEME_SN):
@@ -347,8 +267,7 @@ def otomatik_alarm_dongusu():
               f"🪙 *Coin:* `{coin_adi}`\n"
               f"💰 *Fiyat:* `{fiyat_formatla(anlik)}`\n"
               f"⏱️ *5dk Değişim:* `%{deg_5:+.2f}`\n"
-              f"⏱️ *15dk Değişim:* `%{deg_15:+.2f}`\n"
-              f"📊 *Hacim Çarpanı:* `{hacim_kati:.1f}x`"
+              f"⏱️ *15dk Değişim:* `%{deg_15:+.2f}`"
           )
           bot.send_message(SENIN_CHAT_ID, mesaj, parse_mode="Markdown")
           son_pump_uyari[sembol] = simdi
@@ -356,7 +275,7 @@ def otomatik_alarm_dongusu():
         print(f"Tarayıcı hatası ({sembol}): {e}")
       time.sleep(0.5)
 
-    time.sleep(90)
+    time.sleep(60)
 
 
 @bot.message_handler(commands=["start", "help", "yardim"])
@@ -365,34 +284,98 @@ def yardim_gonder(message):
   mesaj = (
       "🤖 *DEMİRLEE KRİPTO BOT*\n"
       "━━━━━━━━━━━━━━━━━━\n"
-      "📊 *Analiz Komutları:*\n"
+      "📊 *Analiz & Tarama:*\n"
       "`/analiz` → Coin seçim butonlarını açar\n"
-      "`/analiz eth` → Doğrudan ETH (veya istediğin coin) analizi\n"
-      "`/tara` → Volume Spike & Pump/Dump anlık tarama\n\n"
+      "`/tara` → Seçili listeni anında tarar (Pump/Dump)\n\n"
+      "📋 *Kişisel Tarama Listen:*\n"
+      "`/liste` → Takipteki coinlerini gör\n"
+      "`/ekle avax link` → Listeye coin ekle\n"
+      "`/cikar avax` → Listeden coin çıkar\n\n"
       "🧮 *Risk / Pozisyon Hesaplayıcı:*\n"
-      "`/risk 1000 2 100 95` → (Kasa, Risk%, Giriş, Stop)\n\n"
-      "🔔 *Özel Alarm Komutları:*\n"
-      "`/alarm 98000` → BTC için fiyat alarmı\n"
-      "`/alarm sol 220` → SOL için fiyat alarmı\n"
-      "`/alarmlar` → Kurulu alarmları gör\n"
-      "`/alarm_sil` → Tüm alarmları temizle"
+      "`/risk 1000 2 100 95` → (Kasa, Risk%, Giriş, Stop)"
   )
   bot.send_message(message.chat.id, mesaj, parse_mode="Markdown")
+
+
+@bot.message_handler(commands=["liste"])
+def liste_goster(message):
+  coin_bekleyenler.discard(message.chat.id)
+  with liste_lock:
+    if not tarama_listesi:
+      bot.send_message(message.chat.id, "📭 Tarama listen boş.\nEklemek için: `/ekle btc eth sol`", parse_mode="Markdown")
+      return
+    isimler = [f"`{s.replace('USDT', '')}`" for s in tarama_listesi]
+  bot.send_message(
+      message.chat.id,
+      f"📋 *Tarama Listen ({len(isimler)} coin):*\n" + ", ".join(isimler) + "\n\nEkle: `/ekle avax` | Çıkar: `/cikar avax`",
+      parse_mode="Markdown",
+  )
+
+
+@bot.message_handler(commands=["ekle"])
+def liste_ekle(message):
+  coin_bekleyenler.discard(message.chat.id)
+  parcalar = message.text.split()[1:]
+  if not parcalar:
+    bot.reply_to(message, "⚠️ Örnek kullanım: `/ekle avax` veya `/ekle link sui pepe`", parse_mode="Markdown")
+    return
+
+  eklenenler = []
+  with liste_lock:
+    for p in parcalar:
+      sembol = sembol_duzenle(p)
+      if sembol not in tarama_listesi:
+        tarama_listesi.append(sembol)
+        eklenenler.append(sembol.replace("USDT", ""))
+
+  if eklenenler:
+    bot.send_message(message.chat.id, f"✅ Listeye eklendi: {', '.join(f'`{e}`' for e in eklenenler)}", parse_mode="Markdown")
+  else:
+    bot.send_message(message.chat.id, "ℹ️ Yazdığın coinler zaten listende var.")
+
+
+@bot.message_handler(commands=["cikar", "sil"])
+def liste_cikar(message):
+  coin_bekleyenler.discard(message.chat.id)
+  parcalar = message.text.split()[1:]
+  if not parcalar:
+    bot.reply_to(message, "⚠️ Örnek kullanım: `/cikar sol`", parse_mode="Markdown")
+    return
+
+  cikarilanlar = []
+  with liste_lock:
+    for p in parcalar:
+      sembol = sembol_duzenle(p)
+      if sembol in tarama_listesi:
+        tarama_listesi.remove(sembol)
+        cikarilanlar.append(sembol.replace("USDT", ""))
+
+  if cikarilanlar:
+    bot.send_message(message.chat.id, f"🗑️ Listeden çıkarıldı: {', '.join(f'`{c}`' for c in cikarilanlar)}", parse_mode="Markdown")
+  else:
+    bot.send_message(message.chat.id, "ℹ️ Yazdığın coinler listende bulunamadı.")
 
 
 @bot.message_handler(commands=["tara", "tarama", "pump"])
 def tara_komut(message):
   coin_bekleyenler.discard(message.chat.id)
-  bot.reply_to(message, "🔎 Piyasa taranıyor (5dk/15dk değişim ve hacim)...")
-  satirlar = ["📡 *ANLIK PUMP/DUMP & HACİM TARAMASI*", "━━━━━━━━━━━━━━━━━━"]
-  for sembol in TARAMA_COINLERI:
+  with liste_lock:
+    aktif_liste = list(tarama_listesi)
+
+  if not aktif_liste:
+    bot.send_message(message.chat.id, "📭 Tarama listen boş. Önce `/ekle btc eth` ile coin ekle.", parse_mode="Markdown")
+    return
+
+  bot.reply_to(message, "🔎 Seçili coinlerin taranıyor (5dk/15dk değişim)...")
+  satirlar = ["📡 *SEÇİLİ LİSTE PUMP/DUMP TARAMASI*", "━━━━━━━━━━━━━━━━━━"]
+  for sembol in aktif_liste:
     try:
-      _, deg_5, deg_15, hacim_kati = anomali_kontrol(sembol)
+      _, deg_5, deg_15 = pump_dump_kontrol(sembol)
       coin_adi = sembol.replace("USDT", "")
-      ikon = "🚀" if deg_15 >= 3 else ("💥" if deg_15 <= -3 else ("🌊" if hacim_kati >= 3 else "▫️"))
-      satirlar.append(f"{ikon} `{coin_adi:<5}` | 5dk: `%{deg_5:+.2f}` | 15dk: `%{deg_15:+.2f}` | Hacim: `{hacim_kati:.1f}x`")
+      ikon = "🚀" if deg_15 >= 3 else ("💥" if deg_15 <= -3 else "▫️")
+      satirlar.append(f"{ikon} `{coin_adi:<5}` | 5dk: `%{deg_5:+.2f}` | 15dk: `%{deg_15:+.2f}`")
     except Exception:
-      pass
+      satirlar.append(f"❌ `{sembol.replace('USDT', '')}` veri alınamadı")
   bot.send_message(message.chat.id, "\n".join(satirlar), parse_mode="Markdown")
 
 
@@ -452,63 +435,6 @@ def coin_buton_islem(call):
     bot.send_message(chat_id, rapor, parse_mode="Markdown")
 
 
-@bot.message_handler(commands=["alarm"])
-def alarm_kur(message):
-  coin_bekleyenler.discard(message.chat.id)
-  parcalar = message.text.split()
-  if len(parcalar) == 2:
-    sembol = "BTCUSDT"
-    hedef_str = parcalar[1]
-  elif len(parcalar) >= 3:
-    sembol = sembol_duzenle(parcalar[1])
-    hedef_str = parcalar[2]
-  else:
-    bot.reply_to(message, "⚠️ Kullanım örneği:\n`/alarm 98000` (BTC için)\n`/alarm eth 3500` (ETH için)", parse_mode="Markdown")
-    return
-
-  try:
-    hedef = float(hedef_str.replace(",", "."))
-    anlik = fiyat_cek(sembol)
-    yon = "UST" if hedef > anlik else "ALT"
-    yon_yazi = "üstüne çıkınca" if yon == "UST" else "altına düşünce"
-
-    with alarm_lock:
-      ozel_alarmlar.append({"chat_id": message.chat.id, "sembol": sembol, "hedef": hedef, "yon": yon})
-
-    coin_adi = sembol.replace("USDT", "")
-    mesaj = f"✅ *Alarm Kuruldu!*\n🪙 *Coin:* `{coin_adi}`\n💰 *Şu An:* `{fiyat_formatla(anlik)}`\n🎯 *Hedef:* `{fiyat_formatla(hedef)}` ({yon_yazi} haber vereceğim)"
-    bot.send_message(message.chat.id, mesaj, parse_mode="Markdown")
-  except Exception:
-    bot.reply_to(message, "❌ Geçersiz coin veya fiyat girdin.\nÖrnek: `/alarm 98000` veya `/alarm sol 210`", parse_mode="Markdown")
-
-
-@bot.message_handler(commands=["alarmlar"])
-def alarmlari_goster(message):
-  coin_bekleyenler.discard(message.chat.id)
-  with alarm_lock:
-    kullanici_alarmlari = [a for a in ozel_alarmlar if a["chat_id"] == message.chat.id]
-
-  if not kullanici_alarmlari:
-    bot.send_message(message.chat.id, "📭 Kurulu özel alarmın yok.\nKurmak için örnek: `/alarm 98000`", parse_mode="Markdown")
-    return
-
-  satirlar = ["🔔 *Aktif Özel Alarmların:*", "━━━━━━━━━━━━━━━━━━"]
-  for i, a in enumerate(kullanici_alarmlar, 1):
-    coin_adi = a["sembol"].replace("USDT", "")
-    yon_ikon = "📈" if a["yon"] == "UST" else "📉"
-    satirlar.append(f"{i}. `{coin_adi}` → {yon_ikon} `{fiyat_formatla(a['hedef'])}`")
-  satirlar.append("\nSilmek için: `/alarm_sil`")
-  bot.send_message(message.chat.id, "\n".join(satirlar), parse_mode="Markdown")
-
-
-@bot.message_handler(commands=["alarm_sil"])
-def alarmlari_sil(message):
-  coin_bekleyenler.discard(message.chat.id)
-  with alarm_lock:
-    ozel_alarmlar[:] = [a for a in ozel_alarmlar if a["chat_id"] != message.chat.id]
-  bot.send_message(message.chat.id, "🗑️ Tüm özel alarmların temizlendi.")
-
-
 @bot.message_handler(func=lambda m: True)
 def genel_cevap(message):
   if not message.text:
@@ -537,7 +463,7 @@ def genel_cevap(message):
   if "btc" in alt_metin or "analiz" in alt_metin:
     analiz_gonder(message)
   else:
-    bot.send_message(chat_id, "Analiz için `/analiz`, tarama için `/tara`, risk hesabı için `/risk 1000 2 100 95` yazabilirsin.", parse_mode="Markdown")
+    bot.send_message(chat_id, "Analiz: `/analiz` | Tarama: `/tara` | Liste: `/liste` | Risk: `/risk 1000 2 100 95`", parse_mode="Markdown")
 
 
 def botu_calistir():
@@ -545,7 +471,7 @@ def botu_calistir():
 
 
 if __name__ == "__main__":
-  threading.Thread(target=otomatik_alarm_dongusu, daemon=True).start()
+  threading.Thread(target=otomatik_tarayici_dongusu, daemon=True).start()
   threading.Thread(target=botu_calistir, daemon=True).start()
   port = int(os.environ.get("PORT", 10000))
   app.run(host="0.0.0.0", port=port)
