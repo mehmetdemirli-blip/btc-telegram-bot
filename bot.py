@@ -15,12 +15,38 @@ bot = telebot.TeleBot(TOKEN)
 app = Flask(__name__)
 
 coin_bekleyenler = set()
+ekle_bekleyenler = set()
+cikar_bekleyenler = set()
 liste_lock = threading.Lock()
+demo_lock = threading.Lock()
 
 # Başlangıçta senin tarama listen (/ekle ve /cikar ile değiştirebilirsin)
 tarama_listesi = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
 son_pump_uyari = {}
+son_kirilma_uyari = {}
 TARAMA_BEKLEME_SN = 1800  # Aynı coin için 30 dk bekleme
+
+# ==========================================
+# CANLI KIRILMA TAKİBİ AYARLARI
+# ==========================================
+takip_aktif = True
+takip_dakika = 5  # 5 veya 15 dk (/takip 5 veya /takip 15)
+son_takip_zamani = 0
+
+# ==========================================
+# DEMO (PAPER TRADING / AR-GE) AYARLARI
+# ==========================================
+demo_aktif = False
+demo_kasa = 1000.0
+demo_baslangic = 1000.0
+demo_islem_tutari = 100.0
+demo_tp_yuzde = 5.0  # Kâr Al %
+demo_sl_yuzde = 2.0  # Zarar Kes %
+demo_rsi_alim = 35.0  # Alım için RSI sınırı
+demo_komisyon = 0.001  # %0.1 Binance spot komisyonu
+demo_pozisyonlar = {}
+demo_gecmis = []
+demo_toplam_komisyon = 0.0
 
 BINANCE_ENDPOINTS = [
     "https://api.binance.com",
@@ -115,9 +141,10 @@ def veri_cek_ve_hesapla(sembol="BTCUSDT"):
   son_hacim = hacimler[-1]
   ort_hacim = sum(hacimler[-21:-1]) / 20 if len(hacimler) >= 21 else sum(hacimler) / len(hacimler)
   hacim_orani = ((son_hacim / ort_hacim) - 1) * 100 if ort_hacim > 0 else 0
+  degisim_15dk = ((kapanislar[-1] / kapanislar[-2]) - 1) * 100 if len(kapanislar) >= 2 and kapanislar[-2] > 0 else 0
   borsa_adi = "Binance Global" if "binance.com" in kaynak else "Binance US"
 
-  return fiyat, degisim, yuksek, dusuk, rsi, sma20, hacim_orani, borsa_adi, bb_ust, bb_alt, bb_genislik, bb_durum
+  return fiyat, degisim, yuksek, dusuk, rsi, sma20, hacim_orani, borsa_adi, bb_ust, bb_alt, bb_genislik, bb_durum, degisim_15dk
 
 
 def pump_dump_kontrol(sembol):
@@ -129,10 +156,95 @@ def pump_dump_kontrol(sembol):
   return anlik_fiyat, degisim_5dk, degisim_15dk
 
 
+def akilli_yorum_olustur(sembol, fiyat, yuksek, rsi, sma20, hacim_orani, bb_ust, bb_alt, bb_genislik, bb_durum, btc_veri=None):
+  yorumlar = []
+  sikisma_var = "SIKIŞMA" in bb_durum
+  bant_araligi = bb_ust - bb_alt
+  konum = ((fiyat - bb_alt) / bant_araligi) if bant_araligi > 0 else 0.5
+
+  if sikisma_var:
+    yorumlar.append(f"• *Sıkışma Var (`%{bb_genislik:.2f}`):* Fiyat enerji topluyor, sert hareket gelebilir.")
+  else:
+    yorumlar.append(f"• *Bant Durumu:* Belirgin sıkışma yok (`%{bb_genislik:.2f}`).")
+
+  yukari_puan = 0
+  asagi_puan = 0
+
+  if konum >= 0.8:
+    yukari_puan += 1
+    if hacim_orani < -15:
+      asagi_puan += 2
+      yorumlar.append(f"• *Hacim Uyarısı:* Üst banda yakın ama hacim zayıf (`%{hacim_orani:.0f}`), sahte kırılım riski var.")
+    elif hacim_orani >= 30:
+      yukari_puan += 2
+      yorumlar.append(f"• *Güçlü İvme:* Üst bant hacimli zorlanıyor (`+%{hacim_orani:.0f}`).")
+  elif konum <= 0.2:
+    asagi_puan += 1
+    if hacim_orani < -15:
+      yukari_puan += 1
+      yorumlar.append("• *Satış Yorgunluğu:* Alt bandda hacim düşük; tepki gelebilir.")
+    elif hacim_orani >= 30:
+      asagi_puan += 2
+      yorumlar.append(f"• *Satış Baskısı:* Alt bant hacimli test ediliyor (`+%{hacim_orani:.0f}`).")
+
+  if rsi >= 65:
+    asagi_puan += 2
+    yorumlar.append(f"• *Aşırı Alım (RSI `{rsi:.1f}`):* Kısa vadede yorulma / kâr satışı riski.")
+  elif rsi <= 35:
+    yukari_puan += 2
+    yorumlar.append(f"• *Aşırı Satım (RSI `{rsi:.1f}`):* Tepki alımı potansiyeli yüksek.")
+
+  if fiyat > sma20:
+    yukari_puan += 1
+  else:
+    asagi_puan += 1
+
+  # ALTCOİNLER İÇİN BTC ÇİFT HACİM & KORELASYON KONTROLÜ
+  if sembol != "BTCUSDT" and btc_veri is not None:
+    btc_hacim_orani, btc_deg15 = btc_veri
+    coin_guclu = hacim_orani >= 20
+    btc_guclu = btc_hacim_orani >= 20
+
+    if coin_guclu and btc_guclu:
+      yorumlar.append(f"• *BTC Çift Onay:* Hem coin hem BTC hacimli (`BTC %{btc_hacim_orani:+.0f}`, 15dk `%{btc_deg15:+.2f}`). Hareket daha güvenilir.")
+      if btc_deg15 > 0:
+        yukari_puan += 1
+      else:
+        asagi_puan += 1
+    elif coin_guclu and not btc_guclu:
+      yorumlar.append(f"• *Tekil Hareket:* Coinde hacim var ama BTC zayıf (`BTC %{btc_hacim_orani:+.0f}`). Erken yorulabilir.")
+    elif not coin_guclu and btc_guclu:
+      yorumlar.append(f"• *BTC Etkisi:* Coinin hacmi düşük, yönü BTC'nin hacimli hareketi belirleyecek (`BTC 15dk %{btc_deg15:+.2f}`).")
+    else:
+      yorumlar.append(f"• *Çift Zayıf Hacim:* Hem coin hem BTC hacimsiz (`BTC %{btc_hacim_orani:+.0f}`). Fakeout riski yüksek.")
+
+  if yukari_puan > asagi_puan + 1:
+    yon_ozeti = "📈 *Yön Eğilimi:* Yukarı kırılıma daha yakın."
+  elif asagi_puan > yukari_puan + 1:
+    yon_ozeti = "📉 *Yön Eğilimi:* Geri çekilme / aşağı riskine daha yakın."
+  else:
+    yon_ozeti = "⚖️ *Yön Eğilimi:* Kararsız (kırılım yönünü hacim belirler)."
+
+  seviye_satiri = (
+      f"• *Yukarı Onay:* `{fiyat_formatla(max(bb_ust, yuksek))}` üstü hacimli kapanış\n"
+      f"• *Aşağı Risk:* `{fiyat_formatla(sma20)}` (SMA20) altı → hedef `{fiyat_formatla(bb_alt)}`"
+  )
+
+  return f"🧠 *AKILLI YORUM*\n{yon_ozeti}\n" + "\n".join(yorumlar) + f"\n\n🧭 *Kritik Seviyeler:*\n{seviye_satiri}"
+
+
 def coin_analiz_getir(sembol="BTCUSDT"):
   try:
-    fiyat, degisim, yuksek, dusuk, rsi, sma20, hacim_orani, borsa_adi, bb_ust, bb_alt, bb_genislik, bb_durum = veri_cek_ve_hesapla(sembol)
+    fiyat, degisim, yuksek, dusuk, rsi, sma20, hacim_orani, borsa_adi, bb_ust, bb_alt, bb_genislik, bb_durum, _ = veri_cek_ve_hesapla(sembol)
     coin_adi = sembol.replace("USDT", "")
+
+    btc_veri = None
+    if sembol != "BTCUSDT":
+      try:
+        _, _, _, _, _, _, btc_hacim, _, _, _, _, _, btc_deg15 = veri_cek_ve_hesapla("BTCUSDT")
+        btc_veri = (btc_hacim, btc_deg15)
+      except Exception:
+        btc_veri = None
 
     if hacim_orani >= 30:
       hacim_durum = f"🔥 Güçlü (+%{hacim_orani:.0f})"
@@ -143,16 +255,16 @@ def coin_analiz_getir(sembol="BTCUSDT"):
 
     if rsi < 35 and fiyat < sma20:
       karar = "🟢 GÜÇLÜ AL (Dip Bölgesi)"
-      aksiyon = f"Alım Aralığı: `{fiyat_formatla(fiyat * 0.995)}` - `{fiyat_formatla(fiyat)}`\n🎯 Satış Hedefi (Kâr Al): `{fiyat_formatla(fiyat * 1.025)}`\n🛑 Zarar Kes (Stop): `{fiyat_formatla(fiyat * 0.985)}`"
     elif rsi < 45 and fiyat > sma20:
       karar = "🟢 AL (Yukarı Momentum Başladı)"
-      aksiyon = f"Alım Referansı: `{fiyat_formatla(fiyat)}`\n🎯 Satış Hedefi (Kâr Al): `{fiyat_formatla(fiyat * 1.02)}`\n🛑 Zarar Kes (Stop): `{fiyat_formatla(sma20 * 0.99)}`"
     elif rsi > 65:
       karar = "🔴 SAT / KÂR AL (Tepe Bölgesi)"
-      aksiyon = "Elinde varsa bu bölgeden satış/kâr realizasyonu düşünülebilir.\n📉 Tekrar alım için RSI'ın 40 altına inmesi beklenebilir."
     else:
       karar = "🟡 BEKLE (Net Sinyal Yok)"
-      aksiyon = f"Piyasa yatayda. Alım için `{fiyat_formatla(sma20 * 0.99)}` altı veya RSI < 35;\nSatış için RSI > 65 beklenebilir."
+
+    yorum = akilli_yorum_olustur(
+        sembol, fiyat, yuksek, rsi, sma20, hacim_orani, bb_ust, bb_alt, bb_genislik, bb_durum, btc_veri
+    )
 
     mesaj = (
         f"📊 *DEMİRLEE {coin_adi} ANALİZ ({borsa_adi})*\n"
@@ -171,7 +283,7 @@ def coin_analiz_getir(sembol="BTCUSDT"):
         f"↔️ *Bant Genişliği:* `%{bb_genislik:.2f}`\n"
         f"━━━━━━━━━━━━━━━━━━\n"
         f"🚦 *SİNYAL:* *{karar}*\n\n"
-        f"📌 *Önerilen Plan:*\n{aksiyon}\n\n"
+        f"{yorum}\n\n"
         f"_*Yatırım tavsiyesi değildir, teknik indikatör çıktısıdır._"
     )
     return mesaj
@@ -194,7 +306,6 @@ def pozisyon_hesapla_mesaj(kasa, risk_yuzde, giris, stop):
   pozisyon_buyuklugu = adet * giris
   kasa_orani = (pozisyon_buyuklugu / kasa) * 100
   stop_yuzde = (fark / giris) * 100
-
   tp_1_2 = giris + (2 * fark) if giris > stop else giris - (2 * fark)
   kar_1_2 = risk_tutari * 2
 
@@ -204,7 +315,7 @@ def pozisyon_hesapla_mesaj(kasa, risk_yuzde, giris, stop):
     not_satiri = f"\n⚠️ *Not:* Bu işlem kasanı aşıyor (en az `{kaldirac:.2f}x` kaldıraç gerekir)."
 
   adet_str = f"{adet:,.4f}" if adet < 100 else f"{adet:,.2f}"
-  mesaj = (
+  return (
       f"🧮 *POZİSYON BÜYÜKLÜĞÜ HESAPLANDI*\n"
       f"━━━━━━━━━━━━━━━━━━\n"
       f"🧭 *Yön:* {yon}\n"
@@ -218,7 +329,6 @@ def pozisyon_hesapla_mesaj(kasa, risk_yuzde, giris, stop):
       f"🎯 *1:2 R/R Hedefi:* `{fiyat_formatla(tp_1_2)}` (`+${kar_1_2:,.2f}`)"
       f"{not_satiri}"
   )
-  return mesaj
 
 
 def dogal_risk_coz(metin):
@@ -226,6 +336,40 @@ def dogal_risk_coz(metin):
   if len(sayilar) >= 4:
     return [float(s.replace(",", ".")) for s in sayilar[:4]]
   return None
+
+
+def bekleyenleri_temizle(chat_id):
+  coin_bekleyenler.discard(chat_id)
+  ekle_bekleyenler.discard(chat_id)
+  cikar_bekleyenler.discard(chat_id)
+
+
+def listeye_coin_ekle(chat_id, parcalar):
+  eklenenler = []
+  with liste_lock:
+    for p in parcalar:
+      sembol = sembol_duzenle(p)
+      if sembol not in tarama_listesi:
+        tarama_listesi.append(sembol)
+        eklenenler.append(sembol.replace("USDT", ""))
+  if eklenenler:
+    bot.send_message(chat_id, f"✅ Listeye eklendi: {', '.join(f'`{e}`' for e in eklenenler)}", parse_mode="Markdown")
+  else:
+    bot.send_message(chat_id, "ℹ️ Yazdığın coinler zaten listende var.")
+
+
+def listeden_coin_cikar(chat_id, parcalar):
+  cikarilanlar = []
+  with liste_lock:
+    for p in parcalar:
+      sembol = sembol_duzenle(p)
+      if sembol in tarama_listesi:
+        tarama_listesi.remove(sembol)
+        cikarilanlar.append(sembol.replace("USDT", ""))
+  if cikarilanlar:
+    bot.send_message(chat_id, f"🗑️ Listeden çıkarıldı: {', '.join(f'`{c}`' for c in cikarilanlar)}", parse_mode="Markdown")
+  else:
+    bot.send_message(chat_id, "ℹ️ Yazdığın coinler listende bulunamadı.")
 
 
 def coin_secim_butonlari():
@@ -241,38 +385,144 @@ def coin_secim_butonlari():
       InlineKeyboardButton("🪙 XRP", callback_data="coin_XRP"),
       InlineKeyboardButton("🪙 DOGE", callback_data="coin_DOGE"),
   )
-  markup.add(
-      InlineKeyboardButton("✍️ Başka Coin Yaz", callback_data="coin_OZEL")
-  )
+  markup.add(InlineKeyboardButton("✍️ Başka Coin Yaz", callback_data="coin_OZEL"))
   return markup
 
 
+def demo_rapor_olustur():
+  with demo_lock:
+    durum_yazi = "🟢 AÇIK" if demo_aktif else "🔴 KAPALI"
+    toplam_islem = len(demo_gecmis)
+    kazanan = sum(1 for x in demo_gecmis if x["kar_usd"] > 0)
+    kaybeden = toplam_islem - kazanan
+    win_rate = (kazanan / toplam_islem * 100) if toplam_islem > 0 else 0
+    net_kar = sum(x["kar_usd"] for x in demo_gecmis)
+    acik_poz_tutar = sum(p["tutar"] for p in demo_pozisyonlar.values())
+
+    satirlar = [
+        f"🧪 *DEMO (AR-GE) RAPORU*",
+        f"━━━━━━━━━━━━━━━━━━",
+        f"⚙️ *Durum:* {durum_yazi}",
+        f"💼 *Sanal Nakit:* `${demo_kasa:,.2f}`",
+        f"📦 *Açık Pozisyonda:* `${acik_poz_tutar:,.2f}`",
+        f"📊 *Ayarlar:* TP `+%{demo_tp_yuzde:g}` | SL `-%{demo_sl_yuzde:g}` | Tutar `${demo_islem_tutari:g}` | RSI `< {demo_rsi_alim:g}`",
+        f"━━━━━━━━━━━━━━━━━━",
+        f"📈 *Toplam Kapanan:* `{toplam_islem}` (`{kazanan}` Kâr / `{kaybeden}` Zarar)",
+        f"🎯 *Win Rate:* `%{win_rate:.1f}` | *Net:* `${net_kar:+,.2f}`",
+        f"🧾 *Sanal Komisyon:* `${demo_toplam_komisyon:,.2f}`",
+    ]
+    if demo_pozisyonlar:
+      satirlar.append("━━━━━━━━━━━━━━━━━━")
+      satirlar.append("📂 *Açık Demo Pozisyonlar:*")
+      for sym, p in demo_pozisyonlar.items():
+        satirlar.append(f"• `{sym.replace('USDT', '')}` | Giriş: `{fiyat_formatla(p['giris'])}` | TP: `{fiyat_formatla(p['tp'])}` | SL: `{fiyat_formatla(p['sl'])}`")
+  return "\n".join(satirlar)
+
+
 def otomatik_tarayici_dongusu():
+  global demo_kasa, demo_toplam_komisyon, son_takip_zamani
   while True:
     simdi = time.time()
     with liste_lock:
       aktif_liste = list(tarama_listesi)
 
+    # Canlı kırılma takibi zamanı geldi mi? (5 dk veya 15 dk)
+    kirilma_kontrol_et = takip_aktif and (simdi - son_takip_zamani >= takip_dakika * 60)
+    if kirilma_kontrol_et:
+      son_takip_zamani = simdi
+
+    btc_veri = None
+    if kirilma_kontrol_et and aktif_liste:
+      try:
+        _, _, _, _, _, _, btc_hacim, _, _, _, _, _, btc_deg15 = veri_cek_ve_hesapla("BTCUSDT")
+        btc_veri = (btc_hacim, btc_deg15)
+      except Exception:
+        btc_veri = None
+
     for sembol in aktif_liste:
+      coin_adi = sembol.replace("USDT", "")
+
+      # 1) Pump / Dump Kontrolü
       try:
         anlik, deg_5, deg_15 = pump_dump_kontrol(sembol)
-        coin_adi = sembol.replace("USDT", "")
-
-        # Pump / Dump: 5dk'da >= %3 veya 15dk'da >= %4
         if (abs(deg_5) >= 3.0 or abs(deg_15) >= 4.0) and (simdi - son_pump_uyari.get(sembol, 0) > TARAMA_BEKLEME_SN):
           baslik = "🚀 *PUMP TESPİT EDİLDİ!*" if deg_15 >= 0 else "💥 *DUMP TESPİT EDİLDİ!*"
-          mesaj = (
-              f"{baslik}\n"
-              f"━━━━━━━━━━━━━━━━━━\n"
-              f"🪙 *Coin:* `{coin_adi}`\n"
-              f"💰 *Fiyat:* `{fiyat_formatla(anlik)}`\n"
-              f"⏱️ *5dk Değişim:* `%{deg_5:+.2f}`\n"
-              f"⏱️ *15dk Değişim:* `%{deg_15:+.2f}`"
+          bot.send_message(
+              SENIN_CHAT_ID,
+              f"{baslik}\n━━━━━━━━━━━━━━━━━━\n🪙 *Coin:* `{coin_adi}`\n💰 *Fiyat:* `{fiyat_formatla(anlik)}`\n⏱️ *5dk:* `%{deg_5:+.2f}` | *15dk:* `%{deg_15:+.2f}`",
+              parse_mode="Markdown",
           )
-          bot.send_message(SENIN_CHAT_ID, mesaj, parse_mode="Markdown")
           son_pump_uyari[sembol] = simdi
       except Exception as e:
-        print(f"Tarayıcı hatası ({sembol}): {e}")
+        print(f"Pump tarayıcı hatası ({sembol}): {e}")
+
+      # 2) Canlı Kırılma Alarmı + Demo Motoru (Gerekiyorsa 15dk verisi çek)
+      if kirilma_kontrol_et or demo_aktif:
+        try:
+          fiyat, _, yuksek, _, rsi, sma20, hacim_orani, _, bb_ust, bb_alt, bb_genislik, bb_durum, _ = veri_cek_ve_hesapla(sembol)
+
+          # 2a) Canlı Kırılma Alarmı (Bant dışı kırılım + hacim)
+          if kirilma_kontrol_et and (simdi - son_kirilma_uyari.get(sembol, 0) > TARAMA_BEKLEME_SN):
+            kirilma_yonu = None
+            if fiyat >= bb_ust and hacim_orani >= 15:
+              kirilma_yonu = "🚀 *YUKARI KIRILIM ALARMI!*"
+            elif fiyat <= bb_alt and hacim_orani >= 15:
+              kirilma_yonu = "🔻 *AŞAĞI KIRILIM ALARMI!*"
+
+            if kirilma_yonu:
+              btc_not = ""
+              if sembol != "BTCUSDT" and btc_veri is not None:
+                btc_not = f"\n🔗 *BTC Durumu:* Hacim `%{btc_veri[0]:+.0f}` | 15dk `%{btc_veri[1]:+.2f}`"
+
+              alarm_mesaj = (
+                  f"{kirilma_yonu}\n"
+                  f"━━━━━━━━━━━━━━━━━━\n"
+                  f"🪙 *Coin:* `{coin_adi}` (`{takip_dakika}dk` takip)\n"
+                  f"💰 *Fiyat:* `{fiyat_formatla(fiyat)}`\n"
+                  f"📊 *Hacim:* `+%{hacim_orani:.0f}` | *RSI:* `{rsi:.1f}`\n"
+                  f"↔️ *Bant:* `{fiyat_formatla(bb_alt)}` — `{fiyat_formatla(bb_ust)}` (`%{bb_genislik:.2f}`)"
+                  f"{btc_not}"
+              )
+              bot.send_message(SENIN_CHAT_ID, alarm_mesaj, parse_mode="Markdown")
+              son_kirilma_uyari[sembol] = simdi
+
+          # 2b) Demo (Paper Trading) Motoru
+          if demo_aktif:
+            with demo_lock:
+              if sembol in demo_pozisyonlar:
+                p = demo_pozisyonlar[sembol]
+                satis_nedeni = "KÂR AL (TP) 🎯" if fiyat >= p["tp"] else ("ZARAR KES (SL) 🛑" if fiyat <= p["sl"] else None)
+                if satis_nedeni:
+                  brut_gelir = p["adet"] * fiyat
+                  komisyon = brut_gelir * demo_komisyon
+                  net_gelir = brut_gelir - komisyon
+                  kar_usd = net_gelir - p["tutar"]
+                  kar_yuzde = (kar_usd / p["tutar"]) * 100
+                  demo_kasa += net_gelir
+                  demo_toplam_komisyon += komisyon
+                  demo_gecmis.append({"sembol": sembol, "kar_usd": kar_usd, "kar_yuzde": kar_yuzde, "neden": satis_nedeni})
+                  del demo_pozisyonlar[sembol]
+                  bot.send_message(
+                      SENIN_CHAT_ID,
+                      f"🧪 *DEMO SATIŞ — {satis_nedeni}*\n━━━━━━━━━━━━━━━━━━\n🪙 *Coin:* `{coin_adi}`\n💰 *Net:* `${kar_usd:+,.2f}` (`%{kar_yuzde:+.2f}`)\n💼 *Kasa:* `${demo_kasa:,.2f}`",
+                      parse_mode="Markdown",
+                  )
+              elif rsi < demo_rsi_alim and demo_kasa >= demo_islem_tutari:
+                komisyon = demo_islem_tutari * demo_komisyon
+                adet = (demo_islem_tutari - komisyon) / fiyat
+                tp_fiyat = fiyat * (1 + demo_tp_yuzde / 100.0)
+                sl_fiyat = fiyat * (1 - demo_sl_yuzde / 100.0)
+                demo_kasa -= demo_islem_tutari
+                demo_toplam_komisyon += komisyon
+                demo_pozisyonlar[sembol] = {"giris": fiyat, "adet": adet, "tutar": demo_islem_tutari, "tp": tp_fiyat, "sl": sl_fiyat}
+                bot.send_message(
+                    SENIN_CHAT_ID,
+                    f"🧪 *DEMO ALIM*\n━━━━━━━━━━━━━━━━━━\n🪙 *Coin:* `{coin_adi}` (RSI: `{rsi:.1f}`)\n💰 *Giriş:* `{fiyat_formatla(fiyat)}`\n🎯 *TP:* `{fiyat_formatla(tp_fiyat)}` | 🛑 *SL:* `{fiyat_formatla(sl_fiyat)}`",
+                    parse_mode="Markdown",
+                )
+        except Exception as e:
+          print(f"Takip/Demo hatası ({sembol}): {e}")
+
       time.sleep(0.5)
 
     time.sleep(60)
@@ -280,100 +530,145 @@ def otomatik_tarayici_dongusu():
 
 @bot.message_handler(commands=["start", "help", "yardim"])
 def yardim_gonder(message):
-  coin_bekleyenler.discard(message.chat.id)
+  bekleyenleri_temizle(message.chat.id)
   mesaj = (
       "🤖 *DEMİRLEE KRİPTO BOT*\n"
       "━━━━━━━━━━━━━━━━━━\n"
-      "📊 *Analiz & Tarama:*\n"
-      "`/analiz` → Coin seçim butonlarını açar\n"
-      "`/tara` → Seçili listeni anında tarar (Pump/Dump)\n\n"
-      "📋 *Kişisel Tarama Listen:*\n"
-      "`/liste` → Takipteki coinlerini gör\n"
-      "`/ekle avax link` → Listeye coin ekle\n"
-      "`/cikar avax` → Listeden coin çıkar\n\n"
-      "🧮 *Risk / Pozisyon Hesaplayıcı:*\n"
-      "`/risk 1000 2 100 95` → (Kasa, Risk%, Giriş, Stop)"
+      "🔔 *Canlı Kırılma Takibi:*\n"
+      "`/takip ac` | `/takip kapat`\n"
+      "`/takip 5` → 5 dk'da bir tara\n"
+      "`/takip 15` → 15 dk'da bir tara\n\n"
+      "🧪 *Demo Otomatik Al-Sat:*\n"
+      "`/demo ac` | `/demo kapat` | `/demo durum`\n"
+      "`/demo_ayar 5 2 100 35` → (TP%, SL%, Tutar$, RSI)\n\n"
+      "📊 *Analiz & Liste:*\n"
+      "`/analiz` | `/tara` | `/liste` | `/ekle` | `/cikar`\n"
+      "`/risk 1000 2 100 95`"
   )
   bot.send_message(message.chat.id, mesaj, parse_mode="Markdown")
 
 
+@bot.message_handler(commands=["takip"])
+def takip_komut(message):
+  global takip_aktif, takip_dakika, son_takip_zamani
+  bekleyenleri_temizle(message.chat.id)
+  parcalar = message.text.lower().split()
+  if len(parcalar) < 2:
+    durum = "🟢 AÇIK" if takip_aktif else "🔴 KAPALI"
+    bot.send_message(
+        message.chat.id,
+        f"🔔 *Canlı Kırılma Takibi:* {durum}\n⏱️ *Sıklık:* Her `{takip_dakika}` dakikada bir\n\nKomutlar: `/takip ac`, `/takip kapat`, `/takip 5`, `/takip 15`",
+        parse_mode="Markdown",
+    )
+    return
+
+  alt = parcalar[1]
+  if alt == "ac":
+    takip_aktif = True
+    son_takip_zamani = 0
+    bot.send_message(message.chat.id, f"🟢 *Canlı Kırılma Takibi AÇILDI* (her `{takip_dakika}` dk'da bir).", parse_mode="Markdown")
+  elif alt == "kapat":
+    takip_aktif = False
+    bot.send_message(message.chat.id, "🔴 *Canlı Kırılma Takibi KAPATILDI.*", parse_mode="Markdown")
+  elif alt.isdigit() and int(alt) in (5, 15):
+    takip_dakika = int(alt)
+    takip_aktif = True
+    son_takip_zamani = 0
+    bot.send_message(message.chat.id, f"✅ Canlı takip sıklığı **`{takip_dakika}` dakikada bir** olarak ayarlandı ve aktif edildi.", parse_mode="Markdown")
+  else:
+    bot.send_message(message.chat.id, "Kullanım: `/takip ac`, `/takip kapat`, `/takip 5` veya `/takip 15`", parse_mode="Markdown")
+
+
+@bot.message_handler(commands=["demo"])
+def demo_komut(message):
+  global demo_aktif, demo_kasa, demo_toplam_komisyon
+  bekleyenleri_temizle(message.chat.id)
+  parcalar = message.text.lower().split()
+  if len(parcalar) < 2 or parcalar[1] == "durum":
+    bot.send_message(message.chat.id, demo_rapor_olustur(), parse_mode="Markdown")
+    return
+  alt = parcalar[1]
+  if alt == "ac":
+    with demo_lock:
+      demo_aktif = True
+    bot.send_message(message.chat.id, "🟢 *Demo Otomatik Al-Sat AÇILDI!*", parse_mode="Markdown")
+  elif alt == "kapat":
+    with demo_lock:
+      demo_aktif = False
+    bot.send_message(message.chat.id, "🔴 *Demo Otomatik Al-Sat KAPATILDI.*", parse_mode="Markdown")
+  elif alt == "sifirla":
+    with demo_lock:
+      demo_kasa = demo_baslangic
+      demo_pozisyonlar.clear()
+      demo_gecmis.clear()
+      demo_toplam_komisyon = 0.0
+    bot.send_message(message.chat.id, f"🔄 Demo kasa `${demo_baslangic:,.2f}` olarak sıfırlandı.", parse_mode="Markdown")
+
+
+@bot.message_handler(commands=["demo_ayar"])
+def demo_ayar_komut(message):
+  global demo_tp_yuzde, demo_sl_yuzde, demo_islem_tutari, demo_rsi_alim
+  bekleyenleri_temizle(message.chat.id)
+  sayilar = re.findall(r"\d+(?:[.,]\d+)?", message.text)
+  if len(sayilar) < 4:
+    bot.reply_to(message, "⚙️ *Kullanım:* `/demo_ayar 5 2 100 35`", parse_mode="Markdown")
+    return
+  tp, sl, tutar, rsi_sinir = [float(s.replace(",", ".")) for s in sayilar[:4]]
+  with demo_lock:
+    demo_tp_yuzde, demo_sl_yuzde, demo_islem_tutari, demo_rsi_alim = tp, sl, tutar, rsi_sinir
+  bot.send_message(message.chat.id, f"✅ *Demo Ayarları:* TP `+%{tp:g}` | SL `-%{sl:g}` | Tutar `${tutar:g}` | RSI `< {rsi_sinir:g}`", parse_mode="Markdown")
+
+
 @bot.message_handler(commands=["liste"])
 def liste_goster(message):
-  coin_bekleyenler.discard(message.chat.id)
+  bekleyenleri_temizle(message.chat.id)
   with liste_lock:
     if not tarama_listesi:
-      bot.send_message(message.chat.id, "📭 Tarama listen boş.\nEklemek için: `/ekle btc eth sol`", parse_mode="Markdown")
+      bot.send_message(message.chat.id, "📭 Listen boş. `/ekle` ile coin ekle.", parse_mode="Markdown")
       return
     isimler = [f"`{s.replace('USDT', '')}`" for s in tarama_listesi]
-  bot.send_message(
-      message.chat.id,
-      f"📋 *Tarama Listen ({len(isimler)} coin):*\n" + ", ".join(isimler) + "\n\nEkle: `/ekle avax` | Çıkar: `/cikar avax`",
-      parse_mode="Markdown",
-  )
+  bot.send_message(message.chat.id, f"📋 *Tarama Listen ({len(isimler)} coin):*\n" + ", ".join(isimler), parse_mode="Markdown")
 
 
 @bot.message_handler(commands=["ekle"])
 def liste_ekle(message):
-  coin_bekleyenler.discard(message.chat.id)
+  chat_id = message.chat.id
+  bekleyenleri_temizle(chat_id)
   parcalar = message.text.split()[1:]
   if not parcalar:
-    bot.reply_to(message, "⚠️ Örnek kullanım: `/ekle avax` veya `/ekle link sui pepe`", parse_mode="Markdown")
+    ekle_bekleyenler.add(chat_id)
+    bot.send_message(chat_id, "✍️ Eklemek istediğin coinin adını yaz (örnek: `avax` veya `link sui`):", parse_mode="Markdown")
     return
-
-  eklenenler = []
-  with liste_lock:
-    for p in parcalar:
-      sembol = sembol_duzenle(p)
-      if sembol not in tarama_listesi:
-        tarama_listesi.append(sembol)
-        eklenenler.append(sembol.replace("USDT", ""))
-
-  if eklenenler:
-    bot.send_message(message.chat.id, f"✅ Listeye eklendi: {', '.join(f'`{e}`' for e in eklenenler)}", parse_mode="Markdown")
-  else:
-    bot.send_message(message.chat.id, "ℹ️ Yazdığın coinler zaten listende var.")
+  listeye_coin_ekle(chat_id, parcalar)
 
 
 @bot.message_handler(commands=["cikar", "sil"])
 def liste_cikar(message):
-  coin_bekleyenler.discard(message.chat.id)
+  chat_id = message.chat.id
+  bekleyenleri_temizle(chat_id)
   parcalar = message.text.split()[1:]
   if not parcalar:
-    bot.reply_to(message, "⚠️ Örnek kullanım: `/cikar sol`", parse_mode="Markdown")
+    cikar_bekleyenler.add(chat_id)
+    bot.send_message(chat_id, "✍️ Çıkarmak istediğin coinin adını yaz:", parse_mode="Markdown")
     return
-
-  cikarilanlar = []
-  with liste_lock:
-    for p in parcalar:
-      sembol = sembol_duzenle(p)
-      if sembol in tarama_listesi:
-        tarama_listesi.remove(sembol)
-        cikarilanlar.append(sembol.replace("USDT", ""))
-
-  if cikarilanlar:
-    bot.send_message(message.chat.id, f"🗑️ Listeden çıkarıldı: {', '.join(f'`{c}`' for c in cikarilanlar)}", parse_mode="Markdown")
-  else:
-    bot.send_message(message.chat.id, "ℹ️ Yazdığın coinler listende bulunamadı.")
+  listeden_coin_cikar(chat_id, parcalar)
 
 
 @bot.message_handler(commands=["tara", "tarama", "pump"])
 def tara_komut(message):
-  coin_bekleyenler.discard(message.chat.id)
+  bekleyenleri_temizle(message.chat.id)
   with liste_lock:
     aktif_liste = list(tarama_listesi)
-
   if not aktif_liste:
-    bot.send_message(message.chat.id, "📭 Tarama listen boş. Önce `/ekle btc eth` ile coin ekle.", parse_mode="Markdown")
+    bot.send_message(message.chat.id, "📭 Listen boş. Önce `/ekle` ile coin ekle.", parse_mode="Markdown")
     return
-
-  bot.reply_to(message, "🔎 Seçili coinlerin taranıyor (5dk/15dk değişim)...")
+  bot.reply_to(message, "🔎 Seçili coinlerin taranıyor...")
   satirlar = ["📡 *SEÇİLİ LİSTE PUMP/DUMP TARAMASI*", "━━━━━━━━━━━━━━━━━━"]
   for sembol in aktif_liste:
     try:
       _, deg_5, deg_15 = pump_dump_kontrol(sembol)
-      coin_adi = sembol.replace("USDT", "")
       ikon = "🚀" if deg_15 >= 3 else ("💥" if deg_15 <= -3 else "▫️")
-      satirlar.append(f"{ikon} `{coin_adi:<5}` | 5dk: `%{deg_5:+.2f}` | 15dk: `%{deg_15:+.2f}`")
+      satirlar.append(f"{ikon} `{sembol.replace('USDT', ''):<5}` | 5dk: `%{deg_5:+.2f}` | 15dk: `%{deg_15:+.2f}`")
     except Exception:
       satirlar.append(f"❌ `{sembol.replace('USDT', '')}` veri alınamadı")
   bot.send_message(message.chat.id, "\n".join(satirlar), parse_mode="Markdown")
@@ -381,41 +676,31 @@ def tara_komut(message):
 
 @bot.message_handler(commands=["risk", "pozisyon"])
 def risk_komut(message):
-  coin_bekleyenler.discard(message.chat.id)
+  bekleyenleri_temizle(message.chat.id)
   degerler = dogal_risk_coz(message.text)
   if degerler:
-    kasa, risk_yuzde, giris, stop = degerler
-    rapor = pozisyon_hesapla_mesaj(kasa, risk_yuzde, giris, stop)
-    bot.send_message(message.chat.id, rapor, parse_mode="Markdown")
+    bot.send_message(message.chat.id, pozisyon_hesapla_mesaj(*degerler), parse_mode="Markdown")
   else:
-    bot.reply_to(message, "🧮 *Kullanım:*\n`/risk 1000 2 100 95`\n*(Kasa, Risk%, Giriş, Stop)*\n\nYa da doğrudan yaz:\n`Kasam 1000$, risk %2, giriş 100$, stop 95$`", parse_mode="Markdown")
+    bot.reply_to(message, "🧮 *Kullanım:* `/risk 1000 2 100 95`", parse_mode="Markdown")
 
 
 @bot.message_handler(commands=["btc"])
 def btc_gonder(message):
-  coin_bekleyenler.discard(message.chat.id)
+  bekleyenleri_temizle(message.chat.id)
   bot.reply_to(message, "⏳ BTC verisi Binance'ten çekiliyor...")
-  rapor = coin_analiz_getir("BTCUSDT")
-  bot.send_message(message.chat.id, rapor, parse_mode="Markdown")
+  bot.send_message(message.chat.id, coin_analiz_getir("BTCUSDT"), parse_mode="Markdown")
 
 
 @bot.message_handler(commands=["analiz"])
 def analiz_gonder(message):
-  coin_bekleyenler.discard(message.chat.id)
+  bekleyenleri_temizle(message.chat.id)
   parcalar = message.text.split()
   if len(parcalar) >= 2:
     sembol = sembol_duzenle(parcalar[1])
-    coin_adi = sembol.replace("USDT", "")
-    bot.reply_to(message, f"⏳ {coin_adi} verisi Binance'ten çekiliyor...")
-    rapor = coin_analiz_getir(sembol)
-    bot.send_message(message.chat.id, rapor, parse_mode="Markdown")
+    bot.reply_to(message, f"⏳ {sembol.replace('USDT', '')} verisi Binance'ten çekiliyor...")
+    bot.send_message(message.chat.id, coin_analiz_getir(sembol), parse_mode="Markdown")
   else:
-    bot.send_message(
-        message.chat.id,
-        "🔎 *Hangi coini analiz edeyim?*\nAşağıdan seçebilir veya başka bir coin yazabilirsin:",
-        parse_mode="Markdown",
-        reply_markup=coin_secim_butonlari(),
-    )
+    bot.send_message(message.chat.id, "🔎 *Hangi coini analiz edeyim?*", parse_mode="Markdown", reply_markup=coin_secim_butonlari())
 
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith("coin_"))
@@ -423,16 +708,14 @@ def coin_buton_islem(call):
   secim = call.data.replace("coin_", "")
   chat_id = call.message.chat.id
   bot.answer_callback_query(call.id)
-
   if secim == "OZEL":
+    bekleyenleri_temizle(chat_id)
     coin_bekleyenler.add(chat_id)
-    bot.send_message(chat_id, "✍️ Analiz etmek istediğin coinin kodunu yaz (örnek: `bnb`, `link`, `pepe`):", parse_mode="Markdown")
+    bot.send_message(chat_id, "✍️ Analiz etmek istediğin coinin kodunu yaz:", parse_mode="Markdown")
   else:
-    coin_bekleyenler.discard(chat_id)
-    sembol = sembol_duzenle(secim)
+    bekleyenleri_temizle(chat_id)
     bot.send_message(chat_id, f"⏳ {secim} verisi Binance'ten çekiliyor...")
-    rapor = coin_analiz_getir(sembol)
-    bot.send_message(chat_id, rapor, parse_mode="Markdown")
+    bot.send_message(chat_id, coin_analiz_getir(sembol_duzenle(secim)), parse_mode="Markdown")
 
 
 @bot.message_handler(func=lambda m: True)
@@ -441,29 +724,30 @@ def genel_cevap(message):
     return
   chat_id = message.chat.id
   metin = message.text.strip()
-
+  if chat_id in ekle_bekleyenler:
+    ekle_bekleyenler.discard(chat_id)
+    listeye_coin_ekle(chat_id, metin.replace(",", " ").split())
+    return
+  if chat_id in cikar_bekleyenler:
+    cikar_bekleyenler.discard(chat_id)
+    listeden_coin_cikar(chat_id, metin.replace(",", " ").split())
+    return
   if chat_id in coin_bekleyenler:
     coin_bekleyenler.discard(chat_id)
     sembol = sembol_duzenle(metin.split()[0])
-    coin_adi = sembol.replace("USDT", "")
-    bot.reply_to(message, f"⏳ {coin_adi} verisi Binance'ten çekiliyor...")
-    rapor = coin_analiz_getir(sembol)
-    bot.send_message(chat_id, rapor, parse_mode="Markdown")
+    bot.reply_to(message, f"⏳ {sembol.replace('USDT', '')} verisi Binance'ten çekiliyor...")
+    bot.send_message(chat_id, coin_analiz_getir(sembol), parse_mode="Markdown")
     return
-
   alt_metin = metin.lower()
   if "kasa" in alt_metin and "stop" in alt_metin:
     degerler = dogal_risk_coz(metin)
     if degerler:
-      kasa, risk_yuzde, giris, stop = degerler
-      rapor = pozisyon_hesapla_mesaj(kasa, risk_yuzde, giris, stop)
-      bot.send_message(chat_id, rapor, parse_mode="Markdown")
+      bot.send_message(chat_id, pozisyon_hesapla_mesaj(*degerler), parse_mode="Markdown")
       return
-
   if "btc" in alt_metin or "analiz" in alt_metin:
     analiz_gonder(message)
   else:
-    bot.send_message(chat_id, "Analiz: `/analiz` | Tarama: `/tara` | Liste: `/liste` | Risk: `/risk 1000 2 100 95`", parse_mode="Markdown")
+    bot.send_message(chat_id, "Takip: `/takip` | Demo: `/demo` | Analiz: `/analiz` | Tarama: `/tara` | Liste: `/liste`", parse_mode="Markdown")
 
 
 def botu_calistir():
