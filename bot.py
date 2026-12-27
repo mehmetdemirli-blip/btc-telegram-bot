@@ -4,6 +4,7 @@ import time
 from flask import Flask
 import requests
 import telebot
+from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 TOKEN = os.environ.get(
     "TOKEN", "9167674098:AAHmzWHQOp9ABaQHq0Hhldj3_nKy_DPNrvs"
@@ -16,10 +17,12 @@ app = Flask(__name__)
 son_al_alarmi = 0
 son_sat_alarmi = 0
 
-# Özel fiyat alarmları listesi:
-# Her eleman: {"chat_id": int, "sembol": "BTCUSDT", "hedef": float, "yon": "UST"|"ALT"}
+# Özel fiyat alarmları listesi
 ozel_alarmlar = []
 alarm_lock = threading.Lock()
+
+# "Başka Coin Yaz" butonuna basan kullanıcıları takip eder
+coin_bekleyenler = set()
 
 BINANCE_ENDPOINTS = [
     "https://api.binance.com",
@@ -29,7 +32,7 @@ BINANCE_ENDPOINTS = [
 
 @app.route("/")
 def home():
-  return "Demirlee Kripto Bot 7/24 Aktif (Binance Çoklu Coin + Alarm)!"
+  return "Demirlee Kripto Bot 7/24 Aktif (Binance Çoklu Coin + Menü Butonlu)!"
 
 
 def binance_get(path):
@@ -180,6 +183,25 @@ def coin_analiz_getir(sembol="BTCUSDT"):
     )
 
 
+def coin_secim_butonlari():
+  markup = InlineKeyboardMarkup(row_width=4)
+  markup.add(
+      InlineKeyboardButton("🪙 BTC", callback_data="coin_BTC"),
+      InlineKeyboardButton("🪙 ETH", callback_data="coin_ETH"),
+      InlineKeyboardButton("🪙 SOL", callback_data="coin_SOL"),
+      InlineKeyboardButton("🪙 ADA", callback_data="coin_ADA"),
+  )
+  markup.add(
+      InlineKeyboardButton("🪙 AVAX", callback_data="coin_AVAX"),
+      InlineKeyboardButton("🪙 XRP", callback_data="coin_XRP"),
+      InlineKeyboardButton("🪙 DOGE", callback_data="coin_DOGE"),
+  )
+  markup.add(
+      InlineKeyboardButton("✍️ Başka Coin Yaz", callback_data="coin_OZEL")
+  )
+  return markup
+
+
 def otomatik_alarm_dongusu():
   global son_al_alarmi, son_sat_alarmi
   while True:
@@ -253,17 +275,18 @@ def otomatik_alarm_dongusu():
     except Exception as e:
       print(f"Özel alarm döngü hatası: {e}")
 
-    time.sleep(60)  # Her 60 saniyede bir kontrol et
+    time.sleep(60)
 
 
 @bot.message_handler(commands=["start", "help", "yardim"])
 def yardim_gonder(message):
+  coin_bekleyenler.discard(message.chat.id)
   mesaj = (
       "🤖 *DEMİRLEE KRİPTO BOT*\n"
       "━━━━━━━━━━━━━━━━━━\n"
       "📊 *Analiz Komutları:*\n"
-      "`/analiz` → BTC analizi\n"
-      "`/analiz eth` → ETH (veya istediğin coin) analizi\n\n"
+      "`/analiz` → Coin seçim butonlarını açar\n"
+      "`/analiz eth` → Doğrudan ETH (veya istediğin coin) analizi\n\n"
       "🔔 *Özel Alarm Komutları:*\n"
       "`/alarm 98000` → BTC için fiyat alarmı\n"
       "`/alarm sol 220` → SOL için fiyat alarmı\n"
@@ -273,125 +296,8 @@ def yardim_gonder(message):
   bot.send_message(message.chat.id, mesaj, parse_mode="Markdown")
 
 
-@bot.message_handler(commands=["btc", "analiz"])
-def analiz_gonder(message):
-  parcalar = message.text.split()
-  sembol = sembol_duzenle(parcalar[1]) if len(parcalar) >= 2 else "BTCUSDT"
-  coin_adi = sembol.replace("USDT", "")
-  bot.reply_to(message, f"⏳ {coin_adi} verisi Binance'ten çekiliyor...")
-  rapor = coin_analiz_getir(sembol)
-  bot.send_message(message.chat.id, rapor, parse_mode="Markdown")
-
-
-@bot.message_handler(commands=["alarm"])
-def alarm_kur(message):
-  parcalar = message.text.split()
-  if len(parcalar) == 2:
-    sembol = "BTCUSDT"
-    hedef_str = parcalar[1]
-  elif len(parcalar) >= 3:
-    sembol = sembol_duzenle(parcalar[1])
-    hedef_str = parcalar[2]
-  else:
-    bot.reply_to(
-        message,
-        "⚠️ Kullanım örneği:\n`/alarm 98000` (BTC için)\n`/alarm eth 3500` (ETH"
-        " için)",
-        parse_mode="Markdown",
-    )
-    return
-
-  try:
-    hedef = float(hedef_str.replace(",", "."))
-    anlik = fiyat_cek(sembol)
-    yon = "UST" if hedef > anlik else "ALT"
-    yon_yazi = "üstüne çıkınca" if yon == "UST" else "altına düşünce"
-
-    with alarm_lock:
-      ozel_alarmlar.append({
-          "chat_id": message.chat.id,
-          "sembol": sembol,
-          "hedef": hedef,
-          "yon": yon,
-      })
-
-    coin_adi = sembol.replace("USDT", "")
-    bot.send_message(
-        message.chat.id,
-        (
-            f"✅ *Alarm Kuruldu!*\n"
-            f"🪙 *Coin:* `{coin_adi}`\n"
-            f"💰 *Şu An:* `{fiyat_formatla(anlik)}`\n"
-            f"🎯 *Hedef:* `{fiyat_formatla(hedef)}` ({yon_yazi} haber vereceğim)"
-        ),
-        parse_mode="Markdown",
-    )
-  except Exception:
-    bot.reply_to(
-        message,
-        "❌ Geçersiz coin veya fiyat girdin.\nÖrnek: `/alarm 98000` veya"
-        " `/alarm sol 210`",
-        parse_mode="Markdown",
-    )
-
-
-@bot.message_handler(commands=["alarmlar"])
-def alarmlari_goster(message):
-  with alarm_lock:
-    kullanici_alarmlari = [
-        a for a in ozel_alarmlar if a["chat_id"] == message.chat.id
-    ]
-
-  if not kullanici_alarmlari:
-    bot.send_message(
-        message.chat.id,
-        "📭 Kurulu özel alarmın yok.\nKurmak için örnek: `/alarm 98000`",
-        parse_mode="Markdown",
-    )
-    return
-
-  satirlar = ["🔔 *Aktif Özel Alarmların:*", "━━━━━━━━━━━━━━━━━━"]
-  for i, a in enumerate(kullanici_alarmlar, 1):
-    coin_adi = a["sembol"].replace("USDT", "")
-    yon_ikon = "📈" if a["yon"] == "UST" else "📉"
-    satirlar.append(
-        f"{i}. `{coin_adi}` → {yon_ikon} `{fiyat_formatla(a['hedef'])}`"
-    )
-  satirlar.append("\nSilmek için: `/alarm_sil`")
-  bot.send_message(message.chat.id, "\n".join(satirlar), parse_mode="Markdown")
-
-
-@bot.message_handler(commands=["alarm_sil"])
-def alarmlari_sil(message):
-  with alarm_lock:
-    ozel_alarmlar[:] = [
-        a for a in ozel_alarmlar if a["chat_id"] != message.chat.id
-    ]
-  bot.send_message(message.chat.id, "🗑️ Tüm özel alarmların temizlendi.")
-
-
-@bot.message_handler(func=lambda m: True)
-def genel_cevap(message):
-  if not message.text:
-    return
-  metin = message.text.lower().strip()
-  if "btc" in metin or "analiz" in metin:
-    analiz_gonder(message)
-  else:
-    bot.send_message(
-        message.chat.id,
-        "Komutları görmek için `/yardim`, analiz için `/analiz` veya `/analiz"
-        " eth` yazabilirsin.",
-        parse_mode="Markdown",
-    )
-
-
-def botu_calistir():
-  bot.infinity_polling(skip_pending=True)
-
-
-if __name__ == "__main__":
-  threading.Thread(target=otomatik_alarm_dongusu, daemon=True).start()
-  threading.Thread(target=botu_calistir, daemon=True).start()
-  port = int(os.environ.get("PORT", 10000))
-  app.run(host="0.0.0.0", port=port)
+@bot.message_handler(commands=["btc"])
+def btc_gonder(message):
+  coin_bekleyenler.discard(message.chat.id)
+  bot.reply_to(message, "⏳ BTC verisi Binance'ten çekiliyor...")
+  rapor = coin_analiz_
