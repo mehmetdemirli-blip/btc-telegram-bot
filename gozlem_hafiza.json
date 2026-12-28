@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798486448.9160876,
+  "guncelleme_ts": 1798487235.8209388,
   "kayitlar": [
     {
       "id": 1,
@@ -231,26 +231,26 @@
     }
   ],
   "gorulen_idler": [
-    "ninjanewstr/12508",
+    "ninjanewstr/12513",
+    "ninjanewstr/12516",
+    "ninjanewstr/12509",
     "ninjanewstr/12514",
+    "ninjanewstr/12500",
     "ninjanewstr/12503",
-    "ninjanewstr/12511",
+    "ninjanewstr/12502",
+    "ninjanewstr/12497",
+    "ninjanewstr/12506",
     "ninjanewstr/12499",
     "ninjanewstr/12504",
-    "ninjanewstr/12515",
     "ninjanewstr/12498",
-    "ninjanewstr/12516",
-    "ninjanewstr/12501",
-    "ninjanewstr/12497",
-    "ninjanewstr/12500",
     "ninjanewstr/12510",
-    "ninjanewstr/12509",
-    "ninjanewstr/12506",
-    "ninjanewstr/12505",
+    "ninjanewstr/12508",
+    "ninjanewstr/12501",
     "ninjanewstr/12512",
-    "ninjanewstr/12513",
     "ninjanewstr/12507",
-    "ninjanewstr/12502"
+    "ninjanewstr/12505",
+    "ninjanewstr/12515",
+    "ninjanewstr/12511"
   ],
   "rejim_agirlik": {
     "NORMAL": {
@@ -279,5 +279,10 @@
     "tp": 0,
     "stop": 0,
     "net_pnl_pct": 0
+  },
+  "uyari_zamanlari": {
+    "pump": {},
+    "kirilma": {},
+    "sikisma": {}
   }
 }
