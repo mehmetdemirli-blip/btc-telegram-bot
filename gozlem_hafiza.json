@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798484920.4976103,
+  "guncelleme_ts": 1798484957.3847334,
   "kayitlar": [
     {
       "id": 1,
@@ -60,29 +60,41 @@
       "rejim": "BTC_ZAYIF",
       "ts": 1798484915.0018063,
       "etiket_30m": null
+    },
+    {
+      "id": 6,
+      "sembol": "ETHUSDT",
+      "yon": "YUKARI",
+      "fiyat": 1541.2,
+      "btc_hacim": -81.01377610338173,
+      "btc_deg15": -0.03198154561652178,
+      "bayraklar": [],
+      "rejim": "BTC_ZAYIF",
+      "ts": 1798484950.672618,
+      "etiket_30m": null
     }
   ],
   "gorulen_idler": [
+    "ninjanewstr/12509",
+    "ninjanewstr/12516",
+    "ninjanewstr/12506",
+    "ninjanewstr/12505",
+    "ninjanewstr/12512",
+    "ninjanewstr/12514",
+    "ninjanewstr/12513",
+    "ninjanewstr/12502",
     "ninjanewstr/12507",
     "ninjanewstr/12500",
-    "ninjanewstr/12512",
-    "ninjanewstr/12504",
     "ninjanewstr/12499",
-    "ninjanewstr/12503",
-    "ninjanewstr/12515",
+    "ninjanewstr/12504",
     "ninjanewstr/12498",
-    "ninjanewstr/12510",
-    "ninjanewstr/12508",
-    "ninjanewstr/12505",
-    "ninjanewstr/12511",
-    "ninjanewstr/12497",
-    "ninjanewstr/12514",
     "ninjanewstr/12501",
-    "ninjanewstr/12509",
-    "ninjanewstr/12502",
-    "ninjanewstr/12513",
-    "ninjanewstr/12506",
-    "ninjanewstr/12516"
+    "ninjanewstr/12510",
+    "ninjanewstr/12515",
+    "ninjanewstr/12503",
+    "ninjanewstr/12511",
+    "ninjanewstr/12508",
+    "ninjanewstr/12497"
   ],
   "rejim_agirlik": {
     "NORMAL": {
