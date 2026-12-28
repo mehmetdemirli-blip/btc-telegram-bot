@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798492710.9250443,
+  "guncelleme_ts": 1798493621.0208054,
   "kayitlar": [
     {
       "id": 1,
@@ -334,6 +334,30 @@
       "rejim": "BTC_ZAYIF",
       "ts": 1798492117.3221622,
       "etiket_30m": null
+    },
+    {
+      "id": 25,
+      "sembol": "BTCUSDT",
+      "yon": "YUKARI",
+      "fiyat": 48782.65,
+      "btc_hacim": 62.454825721773275,
+      "btc_deg15": 0.26821008563648885,
+      "bayraklar": [],
+      "rejim": "NORMAL",
+      "ts": 1798492772.512847,
+      "etiket_30m": null
+    },
+    {
+      "id": 26,
+      "sembol": "SOLUSDT",
+      "yon": "YUKARI",
+      "fiyat": 59.63,
+      "btc_hacim": 238.06212107487448,
+      "btc_deg15": 0.3241788237151155,
+      "bayraklar": [],
+      "rejim": "NORMAL",
+      "ts": 1798493096.7256236,
+      "etiket_30m": null
     }
   ],
   "gorulen_idler": [
@@ -390,7 +414,8 @@
     "pump": {},
     "kirilma": {
       "ETHUSDT": 1798492117.3221622,
-      "SOLUSDT": 1798488522.6316578
+      "SOLUSDT": 1798493096.7256236,
+      "BTCUSDT": 1798492772.512847
     },
     "sikisma": {
       "ETHUSDT": 1798488522.6316578,
