@@ -28,6 +28,7 @@ gozlem_lock = threading.Lock()
 tarama_listesi = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
 son_pump_uyari = {}
 son_kirilma_uyari = {}
+son_sikisma_uyari = {}
 TARAMA_BEKLEME_SN = 1800  # Aynı coin için 30 dk bekleme
 
 # ==========================================
@@ -82,6 +83,11 @@ MAKRO_KELIMELER = (
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "").strip()
 GITHUB_REPO = os.environ.get("GITHUB_REPO", "").strip()
 GITHUB_LOG_PATH = os.environ.get("GITHUB_LOG_PATH", "gozlem_hafiza.json").strip()
+
+SELF_PING_URL = os.environ.get(
+    "SELF_PING_URL", "https://btc-telegram-bot-zo5b.onrender.com"
+).strip()
+SELF_PING_DK = int(os.environ.get("SELF_PING_DK", "20"))
 
 hafiza_state = {
     "kayitlar": [],
@@ -525,8 +531,7 @@ def gozlem_kaydet_ve_etiketle(simdi, sembol, yon, fiyat, btc_veri, bayraklar):
     if etiket_degisti:
       ogrenme_agirliklarini_guncelle()
 
-  if etiket_degisti:
-    github_hafiza_kaydet()
+  github_hafiza_kaydet()
 
 
 def ogrenme_raporu_olustur():
@@ -650,7 +655,7 @@ def otomatik_tarayici_dongusu():
 
       if kirilma_kontrol_et:
         try:
-          fiyat, _, _, _, rsi, _, hacim_orani, _, bb_ust, bb_alt, bb_genislik, _, _ = veri_cek_ve_hesapla(sembol)
+          fiyat, _, _, _, rsi, _, hacim_orani, _, bb_ust, bb_alt, bb_genislik, bb_durum, _ = veri_cek_ve_hesapla(sembol)
           if simdi - son_kirilma_uyari.get(sembol, 0) > TARAMA_BEKLEME_SN:
             yon = "YUKARI" if (fiyat >= bb_ust and hacim_orani >= 15) else ("ASAGI" if (fiyat <= bb_alt and hacim_orani >= 15) else None)
             if yon:
@@ -670,12 +675,37 @@ def otomatik_tarayici_dongusu():
                   parse_mode="Markdown",
               )
               son_kirilma_uyari[sembol] = simdi
+
+          if "SIKIŞMA" in bb_durum and simdi - son_sikisma_uyari.get(sembol, 0) > TARAMA_BEKLEME_SN:
+            yukari_egilim = (fiyat >= bb_ust * 0.995) or (rsi_a := rsi >= 55 and hacim_orani >= 10)
+            if yukari_egilim:
+              bayraklar = makro_alarm_etiketi(simdi)
+              if gozlem_aktif:
+                gozlem_kaydet_ve_etiketle(simdi, sembol, "YUKARI", fiyat, btc_veri, bayraklar)
+              bot.send_message(
+                  SENIN_CHAT_ID,
+                  f"🔥📈 *SIKIŞMA → YUKARI PATLAMA ADAYI* (`{coin_adi}`)\n"
+                  f"💰 `{fiyat_formatla(fiyat)}` | Bant `%{bb_genislik:.2f}` | Hacim `%{hacim_orani:+.0f}` | RSI `{rsi:.1f}`",
+                  parse_mode="Markdown",
+              )
+              son_sikisma_uyari[sembol] = simdi
         except Exception as e:
           print(f"Gözlem hatası ({sembol}): {e}")
       time.sleep(0.5)
 
     github_hafiza_kaydet()
     time.sleep(60)
+
+
+def keepalive_dongusu():
+  if not SELF_PING_URL:
+    return
+  while True:
+    time.sleep(max(5, SELF_PING_DK) * 60)
+    try:
+      requests.get(SELF_PING_URL, timeout=15)
+    except Exception as e:
+      print(f"Keep-alive ping hatası: {e}")
 
 
 @bot.message_handler(commands=["start", "help", "yardim"])
@@ -852,12 +882,13 @@ def genel_cevap(message):
 
 
 def botu_calistir():
-  bot.infinity_polling(skip_pending=True)
+  bot.infinity_polling(skip_pending=True, timeout=20, long_polling_timeout=20)
 
 
 if __name__ == "__main__":
   github_hafiza_yukle()
   threading.Thread(target=otomatik_tarayici_dongusu, daemon=True).start()
+  threading.Thread(target=keepalive_dongusu, daemon=True).start()
   threading.Thread(target=botu_calistir, daemon=True).start()
   port = int(os.environ.get("PORT", 10000))
   app.run(host="0.0.0.0", port=port)
