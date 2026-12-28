@@ -24,6 +24,7 @@ ekle_bekleyenler = set()
 cikar_bekleyenler = set()
 liste_lock = threading.Lock()
 gozlem_lock = threading.Lock()
+alarm_lock = threading.Lock()
 
 tarama_listesi = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
 son_pump_uyari = {}
@@ -33,9 +34,36 @@ TARAMA_BEKLEME_SN = 1800  # Aynı coin için 30 dk bekleme
 SIKISMA_BEKLEME_SN = 3600  # Sıkışma alarmı için 60 dk spam koruması
 
 # ==========================================
-# DEMO MOTORU ASKIDA (AL-SAT DEVRE DIŞI)
+# SANAL SİMÜLASYON PARAMETRELERİ (GERÇEK İŞLEM YOK)
 # ==========================================
 DEMO_ASKIDA = True
+SANAL_KOMISYON_PCT = 0.10  # Giriş+çıkış tahmini komisyon/kayma
+SANAL_TP_PCT = 1.50
+SANAL_SL_PCT = 1.00
+
+# ==========================================
+# ÇOKLU ALARM ALICILARI
+# ==========================================
+def _alarm_idler_yukle():
+  idler = {SENIN_CHAT_ID}
+  raw = os.environ.get("ALARM_CHAT_IDS", "").strip()
+  if raw:
+    for parca in raw.replace(";", ",").split(","):
+      p = parca.strip()
+      if p.lstrip("-").isdigit():
+        idler.add(int(p))
+  return idler
+
+ALARM_CHAT_IDLER = _alarm_idler_yukle()
+
+def alarm_gonder(metin, parse_mode="Markdown"):
+  with alarm_lock:
+    hedefler = list(ALARM_CHAT_IDLER)
+  for cid in hedefler:
+    try:
+      bot.send_message(cid, metin, parse_mode=parse_mode)
+    except Exception as e:
+      print(f"Alarm gönderim hatası ({cid}): {e}")
 
 # ==========================================
 # CANLI KIRILMA & PİYASA GÖZLEM AYARLARI
@@ -98,6 +126,12 @@ hafiza_state = {
         "BTC_ZAYIF": {"onay": 0, "fakeout": 0, "ceza": 0.0},
         "FED_PENCERESI": {"onay": 0, "fakeout": 0, "ceza": 0.0},
         "PAZAR_PAZARTESI_22_09_TR": {"onay": 0, "fakeout": 0, "ceza": 0.0},
+    },
+    "sanal_ozet": {
+        "islem": 0,
+        "tp": 0,
+        "stop": 0,
+        "net_pnl_pct": 0.0,
     },
     "son_sha": None,
     "son_kayit_ts": 0.0,
@@ -197,6 +231,54 @@ def ogrenme_agirliklarini_guncelle():
       d["ceza"] = round(max(-0.25, min(0.50, ceza)), 3)
 
 
+def sanal_pozisyon_kapat(kayit, cikis_fiyati):
+  giris = kayit.get("fiyat", 0.0)
+  yon = kayit.get("yon", "YUKARI")
+  if giris <= 0 or cikis_fiyati <= 0:
+    return
+
+  if yon == "YUKARI":
+    ham_pct = ((cikis_fiyati - giris) / giris) * 100.0
+  else:
+    ham_pct = ((giris - cikis_fiyati) / giris) * 100.0
+
+  if ham_pct >= SANAL_TP_PCT:
+    sonuc = "TP"
+    net_pct = SANAL_TP_PCT - SANAL_KOMISYON_PCT
+  elif ham_pct <= -SANAL_SL_PCT:
+    sonuc = "STOP"
+    net_pct = -SANAL_SL_PCT - SANAL_KOMISYON_PCT
+  else:
+    sonuc = "ZAMAN"
+    net_pct = ham_pct - SANAL_KOMISYON_PCT
+
+  kayit["sanal_sonuc"] = sonuc
+  kayit["sanal_pnl_pct"] = round(net_pct, 3)
+
+
+def sanal_ozeti_guncelle():
+  kapanan = [k for k in hafiza_state["kayitlar"] if "sanal_pnl_pct" in k]
+  hafiza_state["sanal_ozet"] = {
+      "islem": len(kapanan),
+      "tp": sum(1 for k in kapanan if k["sanal_sonuc"] == "TP"),
+      "stop": sum(1 for k in kapanan if k["sanal_sonuc"] == "STOP"),
+      "net_pnl_pct": round(sum(k["sanal_pnl_pct"] for k in kapanan), 3),
+  }
+
+
+def sanal_pnl_raporu():
+  with gozlem_lock:
+    s = dict(hafiza_state.get("sanal_ozet", {}))
+    kayit_sayisi = len(hafiza_state["kayitlar"])
+  return (
+      "🧪 *DEMİRLEE SANAL LONG/SHORT RAPORU (KOMİSYON DAHİL)*\n"
+      "━━━━━━━━━━━━━━━━━━\n"
+      f"• Toplam Gözlem: `{kayit_sayisi}` | Kapanan Simülasyon: `{s.get('islem', 0)}`\n"
+      f"• TP: `{s.get('tp', 0)}` | STOP: `{s.get('stop', 0)}`\n"
+      f"• Net Sanal PnL: `%{s.get('net_pnl_pct', 0.0):+.3f}` (Komisyon: `%{SANAL_KOMISYON_PCT:.2f}`)"
+  )
+
+
 def github_hafiza_yukle():
   global ilk_haber_taramasi
   if not (GITHUB_TOKEN and GITHUB_REPO):
@@ -220,8 +302,11 @@ def github_hafiza_yukle():
       gorulen_post_idler.update(idler)
       if idler:
         ilk_haber_taramasi = False
+      if "sanal_ozet" in parsed:
+        hafiza_state["sanal_ozet"] = parsed["sanal_ozet"]
       hafiza_state["son_sha"] = veri.get("sha")
       ogrenme_agirliklarini_guncelle()
+      sanal_ozeti_guncelle()
   except Exception as e:
     print(f"GitHub hafıza okuma hatası: {e}")
 
@@ -239,6 +324,7 @@ def github_hafiza_kaydet(zorla=False):
         "kayitlar": hafiza_state["kayitlar"][-MAX_GOZLEM_KAYIT:],
         "gorulen_idler": idler,
         "rejim_agirlik": hafiza_state["rejim_agirlik"],
+        "sanal_ozet": hafiza_state.get("sanal_ozet", {}),
     }
     sha = hafiza_state.get("son_sha")
     hafiza_state["son_kayit_ts"] = simdi
@@ -339,12 +425,10 @@ def ninja_haber_kontrol(simdi, zorla_chat_id=None):
       temiz = re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", raw_text))).strip()
       if any(k in temiz.lower() for k in MAKRO_KELIMELER):
         fed_alarm_bitis_ts = max(fed_alarm_bitis_ts, simdi + 180 * 60)
-        bot.send_message(
-            SENIN_CHAT_ID,
+        alarm_gonder(
             f"📰 *NINJA NEWS MAKRO ALARMI*\n━━━━━━━━━━━━━━━━━━\n"
             f"{temiz[:450]}\n\n{haber_yorumla(temiz)}\n"
-            f"🚨 *FED Penceresi:* 180 dk aktif (gözlem modu)",
-            parse_mode="Markdown",
+            f"🚨 *FED Penceresi:* 180 dk aktif (gözlem modu)"
         )
     if yeni_haber:
       github_hafiza_kaydet()
@@ -509,6 +593,7 @@ def gozlem_kaydet_ve_etiketle(simdi, sembol, yon, fiyat, btc_veri, bayraklar):
             k["etiket_30m"] = "ONAY" if fark_pct >= 0.5 else "FAKEOUT"
           else:
             k["etiket_30m"] = "ONAY" if fark_pct <= -0.5 else "FAKEOUT"
+          sanal_pozisyon_kapat(k, f_now)
           etiket_degisti = True
         except Exception:
           pass
@@ -531,6 +616,7 @@ def gozlem_kaydet_ve_etiketle(simdi, sembol, yon, fiyat, btc_veri, bayraklar):
       del hafiza_state["kayitlar"][: len(hafiza_state["kayitlar"]) - MAX_GOZLEM_KAYIT]
     if etiket_degisti:
       ogrenme_agirliklarini_guncelle()
+      sanal_ozeti_guncelle()
 
   github_hafiza_kaydet()
 
@@ -646,10 +732,8 @@ def otomatik_tarayici_dongusu():
         if (abs(deg_5) >= 3.0 or abs(deg_15) >= 4.0) and (simdi - son_pump_uyari.get(sembol, 0) > TARAMA_BEKLEME_SN):
           son_pump_uyari[sembol] = simdi
           baslik = "🚀 *PUMP!*" if deg_15 >= 0 else "💥 *DUMP!*"
-          bot.send_message(
-              SENIN_CHAT_ID,
-              f"{baslik} `{coin_adi}` `{fiyat_formatla(anlik)}` (5dk `%{deg_5:+.2f}`, 15dk `%{deg_15:+.2f}`)",
-              parse_mode="Markdown",
+          alarm_gonder(
+              f"{baslik} `{coin_adi}` `{fiyat_formatla(anlik)}` (5dk `%{deg_5:+.2f}`, 15dk `%{deg_15:+.2f}`)"
           )
       except Exception as e:
         print(f"Pump hatası ({sembol}): {e}")
@@ -670,12 +754,10 @@ def otomatik_tarayici_dongusu():
               btc_not = f"\n🔗 BTC: `%{btc_veri[0]:+.0f}` | 15dk `%{btc_veri[1]:+.2f}`" if (sembol != "BTCUSDT" and btc_veri) else ""
               makro_not = f"\n🚨 Rejim: {', '.join(bayraklar)}" if bayraklar else ""
               ikon = "🚀" if yon == "YUKARI" else "🔻"
-              bot.send_message(
-                  SENIN_CHAT_ID,
+              alarm_gonder(
                   f"{ikon} *{yon} KIRILIM GÖZLEMİ* (`{coin_adi}`)\n"
                   f"💰 `{fiyat_formatla(fiyat)}` | Hacim `+%{hacim_orani:.0f}` | RSI `{rsi:.1f}`\n"
-                  f"🧠 Rejim `{rejim}` ceza `{ceza:+.3f}`{btc_not}{makro_not}",
-                  parse_mode="Markdown",
+                  f"🧠 Rejim `{rejim}` ceza `{ceza:+.3f}`{btc_not}{makro_not}"
               )
 
           if "SIKIŞMA" in bb_durum and (simdi - son_sikisma_uyari.get(sembol, 0) > SIKISMA_BEKLEME_SN):
@@ -688,11 +770,9 @@ def otomatik_tarayici_dongusu():
               son_sikisma_uyari[sembol] = simdi
               if gozlem_aktif:
                 gozlem_kaydet_ve_etiketle(simdi, sembol, "YUKARI", fiyat, btc_veri, bayraklar)
-              bot.send_message(
-                  SENIN_CHAT_ID,
+              alarm_gonder(
                   f"🔥📈 *SIKIŞMA → YUKARI PATLAMA ADAYI* (`{coin_adi}`)\n"
-                  f"💰 `{fiyat_formatla(fiyat)}` | Bant `%{bb_genislik:.2f}` | Hacim `%{hacim_orani:+.0f}` | RSI `{rsi:.1f}`",
-                  parse_mode="Markdown",
+                  f"💰 `{fiyat_formatla(fiyat)}` | Bant `%{bb_genislik:.2f}` | Hacim `%{hacim_orani:+.0f}` | RSI `{rsi:.1f}`"
               )
         except Exception as e:
           print(f"Gözlem hatası ({sembol}): {e}")
@@ -720,10 +800,35 @@ def yardim_gonder(message):
       message.chat.id,
       "🔭 *DEMİRLEE GÖZLEM + ÖĞRENEN BOT (DEMO ASKIDA)*\n"
       "`/haber_test` | `/fed 180` | `/fed kapat`\n"
-      "`/ogrenme_rapor` | `/gozlem ac` | `/gozlem kapat`\n"
-      "`/takip 5` | `/takip 15` | `/analiz` | `/tara` | `/liste` | `/ekle` | `/cikar`",
+      "`/ogrenme_rapor` | `/sanal_pnl` | `/gozlem ac` | `/gozlem kapat`\n"
+      "`/alarm_ac` | `/alarm_kapat` | `/takip 5` | `/takip 15`\n"
+      "`/analiz` | `/tara` | `/liste` | `/ekle` | `/cikar`",
       parse_mode="Markdown",
   )
+
+
+@bot.message_handler(commands=["sanal_pnl"])
+def sanal_pnl_komut(message):
+  bekleyenleri_temizle(message.chat.id)
+  bot.send_message(message.chat.id, sanal_pnl_raporu(), parse_mode="Markdown")
+
+
+@bot.message_handler(commands=["alarm_ac"])
+def alarm_ac_komut(message):
+  with alarm_lock:
+    ALARM_CHAT_IDLER.add(message.chat.id)
+  bot.send_message(
+      message.chat.id,
+      f"🔔 Otomatik alarmlar açıldı (ID: `{message.chat.id}`).",
+      parse_mode="Markdown",
+  )
+
+
+@bot.message_handler(commands=["alarm_kapat"])
+def alarm_kapat_komut(message):
+  with alarm_lock:
+    ALARM_CHAT_IDLER.discard(message.chat.id)
+  bot.send_message(message.chat.id, "🔕 Otomatik alarmlar kapatıldı.")
 
 
 @bot.message_handler(commands=["haber_test"])
@@ -883,7 +988,7 @@ def genel_cevap(message):
     coin_bekleyenler.discard(chat_id)
     bot.send_message(chat_id, coin_analiz_getir(sembol_duzenle(metin.split()[0])), parse_mode="Markdown")
     return
-  bot.send_message(chat_id, "Rapor: `/ogrenme_rapor` | Haber: `/haber_test` | Analiz: `/analiz`", parse_mode="Markdown")
+  bot.send_message(chat_id, "Rapor: `/ogrenme_rapor` | PnL: `/sanal_pnl` | Analiz: `/analiz`", parse_mode="Markdown")
 
 
 def botu_calistir():
