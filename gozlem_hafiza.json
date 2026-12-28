@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798495438.3206818,
+  "guncelleme_ts": 1798496350.3375628,
   "kayitlar": [
     {
       "id": 1,
@@ -333,7 +333,9 @@
       "bayraklar": [],
       "rejim": "BTC_ZAYIF",
       "ts": 1798492117.3221622,
-      "etiket_30m": null
+      "etiket_30m": "FAKEOUT",
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": -0.16
     },
     {
       "id": 25,
@@ -345,7 +347,9 @@
       "bayraklar": [],
       "rejim": "NORMAL",
       "ts": 1798492772.512847,
-      "etiket_30m": null
+      "etiket_30m": "FAKEOUT",
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": -0.22
     },
     {
       "id": 26,
@@ -357,6 +361,20 @@
       "bayraklar": [],
       "rejim": "NORMAL",
       "ts": 1798493096.7256236,
+      "etiket_30m": "FAKEOUT",
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": -0.603
+    },
+    {
+      "id": 27,
+      "sembol": "SOLUSDT",
+      "yon": "YUKARI",
+      "fiyat": 59.33,
+      "btc_hacim": -68.04384244369452,
+      "btc_deg15": 0.17615685690770544,
+      "bayraklar": [],
+      "rejim": "BTC_ZAYIF",
+      "ts": 1798495691.3225374,
       "etiket_30m": null
     }
   ],
@@ -385,13 +403,13 @@
   "rejim_agirlik": {
     "NORMAL": {
       "onay": 0,
-      "fakeout": 4,
-      "ceza": 0.0
+      "fakeout": 6,
+      "ceza": 0.4
     },
     "BTC_ZAYIF": {
       "onay": 11,
-      "fakeout": 8,
-      "ceza": -0.063
+      "fakeout": 9,
+      "ceza": -0.04
     },
     "FED_PENCERESI": {
       "onay": 0,
@@ -405,10 +423,10 @@
     }
   },
   "sanal_ozet": {
-    "islem": 23,
+    "islem": 26,
     "tp": 0,
     "stop": 0,
-    "net_pnl_pct": 10.408
+    "net_pnl_pct": 9.425
   },
   "uyari_zamanlari": {
     "pump": {},
@@ -419,7 +437,8 @@
     },
     "sikisma": {
       "ETHUSDT": 1798488522.6316578,
-      "BTCUSDT": 1798488871.5240028
+      "BTCUSDT": 1798488871.5240028,
+      "SOLUSDT": 1798495691.3225374
     }
   }
 }
