@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798500888.7472448,
+  "guncelleme_ts": 1798501798.5163343,
   "kayitlar": [
     {
       "id": 1,
@@ -390,6 +390,42 @@
       "rejim": "NORMAL",
       "ts": 1798500883.634795,
       "etiket_30m": null
+    },
+    {
+      "id": 29,
+      "sembol": "BTCUSDT",
+      "yon": "YUKARI",
+      "fiyat": 48996.42,
+      "btc_hacim": 172.30842650502547,
+      "btc_deg15": 0.2990474821811029,
+      "bayraklar": [],
+      "rejim": "NORMAL",
+      "ts": 1798500883.634795,
+      "etiket_30m": null
+    },
+    {
+      "id": 30,
+      "sembol": "ETHUSDT",
+      "yon": "YUKARI",
+      "fiyat": 1572.07,
+      "btc_hacim": 172.30842650502547,
+      "btc_deg15": 0.2990474821811029,
+      "bayraklar": [],
+      "rejim": "NORMAL",
+      "ts": 1798500883.634795,
+      "etiket_30m": null
+    },
+    {
+      "id": 31,
+      "sembol": "SOLUSDT",
+      "yon": "YUKARI",
+      "fiyat": 59.97,
+      "btc_hacim": 172.30842650502547,
+      "btc_deg15": 0.2990474821811029,
+      "bayraklar": [],
+      "rejim": "NORMAL",
+      "ts": 1798500883.634795,
+      "etiket_30m": null
     }
   ],
   "gorulen_idler": [
@@ -445,13 +481,13 @@
   "uyari_zamanlari": {
     "pump": {},
     "kirilma": {
-      "ETHUSDT": 1798492117.3221622,
-      "SOLUSDT": 1798493096.7256236,
+      "ETHUSDT": 1798500883.634795,
+      "SOLUSDT": 1798500883.634795,
       "BTCUSDT": 1798500883.634795
     },
     "sikisma": {
       "ETHUSDT": 1798488522.6316578,
-      "BTCUSDT": 1798488871.5240028,
+      "BTCUSDT": 1798500883.634795,
       "SOLUSDT": 1798495691.3225374
     }
   }
