@@ -30,6 +30,7 @@ son_pump_uyari = {}
 son_kirilma_uyari = {}
 son_sikisma_uyari = {}
 TARAMA_BEKLEME_SN = 1800  # Aynı coin için 30 dk bekleme
+SIKISMA_BEKLEME_SN = 3600  # Sıkışma alarmı için 60 dk spam koruması
 
 # ==========================================
 # DEMO MOTORU ASKIDA (AL-SAT DEVRE DIŞI)
@@ -643,24 +644,26 @@ def otomatik_tarayici_dongusu():
       try:
         anlik, deg_5, deg_15 = pump_dump_kontrol(sembol)
         if (abs(deg_5) >= 3.0 or abs(deg_15) >= 4.0) and (simdi - son_pump_uyari.get(sembol, 0) > TARAMA_BEKLEME_SN):
+          son_pump_uyari[sembol] = simdi
           baslik = "🚀 *PUMP!*" if deg_15 >= 0 else "💥 *DUMP!*"
           bot.send_message(
               SENIN_CHAT_ID,
               f"{baslik} `{coin_adi}` `{fiyat_formatla(anlik)}` (5dk `%{deg_5:+.2f}`, 15dk `%{deg_15:+.2f}`)",
               parse_mode="Markdown",
           )
-          son_pump_uyari[sembol] = simdi
       except Exception as e:
         print(f"Pump hatası ({sembol}): {e}")
 
       if kirilma_kontrol_et:
         try:
           fiyat, _, _, _, rsi, _, hacim_orani, _, bb_ust, bb_alt, bb_genislik, bb_durum, _ = veri_cek_ve_hesapla(sembol)
+          bayraklar = makro_alarm_etiketi(simdi)
+          rejim = rejim_anahtari_bul(btc_veri[0] if btc_veri else None, bayraklar)
+
           if simdi - son_kirilma_uyari.get(sembol, 0) > TARAMA_BEKLEME_SN:
             yon = "YUKARI" if (fiyat >= bb_ust and hacim_orani >= 15) else ("ASAGI" if (fiyat <= bb_alt and hacim_orani >= 15) else None)
             if yon:
-              bayraklar = makro_alarm_etiketi(simdi)
-              rejim = rejim_anahtari_bul(btc_veri[0] if btc_veri else None, bayraklar)
+              son_kirilma_uyari[sembol] = simdi
               ceza = hafiza_state["rejim_agirlik"].get(rejim, {}).get("ceza", 0.0)
               if gozlem_aktif:
                 gozlem_kaydet_ve_etiketle(simdi, sembol, yon, fiyat, btc_veri, bayraklar)
@@ -674,12 +677,15 @@ def otomatik_tarayici_dongusu():
                   f"🧠 Rejim `{rejim}` ceza `{ceza:+.3f}`{btc_not}{makro_not}",
                   parse_mode="Markdown",
               )
-              son_kirilma_uyari[sembol] = simdi
 
-          if "SIKIŞMA" in bb_durum and simdi - son_sikisma_uyari.get(sembol, 0) > TARAMA_BEKLEME_SN:
-            yukari_egilim = (fiyat >= bb_ust * 0.995) or (rsi_a := rsi >= 55 and hacim_orani >= 10)
+          if "SIKIŞMA" in bb_durum and (simdi - son_sikisma_uyari.get(sembol, 0) > SIKISMA_BEKLEME_SN):
+            yukari_egilim = (
+                hacim_orani >= 10
+                and rsi >= 52
+                and (fiyat >= bb_ust * 0.995 or rsi >= 58)
+            )
             if yukari_egilim:
-              bayraklar = makro_alarm_etiketi(simdi)
+              son_sikisma_uyari[sembol] = simdi
               if gozlem_aktif:
                 gozlem_kaydet_ve_etiketle(simdi, sembol, "YUKARI", fiyat, btc_veri, bayraklar)
               bot.send_message(
@@ -688,7 +694,6 @@ def otomatik_tarayici_dongusu():
                   f"💰 `{fiyat_formatla(fiyat)}` | Bant `%{bb_genislik:.2f}` | Hacim `%{hacim_orani:+.0f}` | RSI `{rsi:.1f}`",
                   parse_mode="Markdown",
               )
-              son_sikisma_uyari[sembol] = simdi
         except Exception as e:
           print(f"Gözlem hatası ({sembol}): {e}")
       time.sleep(0.5)
