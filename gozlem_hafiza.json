@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798499983.4075596,
+  "guncelleme_ts": 1798500888.7472448,
   "kayitlar": [
     {
       "id": 1,
@@ -375,6 +375,20 @@
       "bayraklar": [],
       "rejim": "BTC_ZAYIF",
       "ts": 1798495691.3225374,
+      "etiket_30m": "ONAY",
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": 0.979
+    },
+    {
+      "id": 28,
+      "sembol": "BTCUSDT",
+      "yon": "YUKARI",
+      "fiyat": 48996.42,
+      "btc_hacim": 172.30842650502547,
+      "btc_deg15": 0.2990474821811029,
+      "bayraklar": [],
+      "rejim": "NORMAL",
+      "ts": 1798500883.634795,
       "etiket_30m": null
     }
   ],
@@ -407,9 +421,9 @@
       "ceza": 0.4
     },
     "BTC_ZAYIF": {
-      "onay": 11,
+      "onay": 12,
       "fakeout": 9,
-      "ceza": -0.04
+      "ceza": -0.057
     },
     "FED_PENCERESI": {
       "onay": 0,
@@ -423,17 +437,17 @@
     }
   },
   "sanal_ozet": {
-    "islem": 26,
+    "islem": 27,
     "tp": 0,
     "stop": 0,
-    "net_pnl_pct": 9.425
+    "net_pnl_pct": 10.404
   },
   "uyari_zamanlari": {
     "pump": {},
     "kirilma": {
       "ETHUSDT": 1798492117.3221622,
       "SOLUSDT": 1798493096.7256236,
-      "BTCUSDT": 1798492772.512847
+      "BTCUSDT": 1798500883.634795
     },
     "sikisma": {
       "ETHUSDT": 1798488522.6316578,
