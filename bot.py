@@ -13,7 +13,10 @@ import requests
 import telebot
 from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-TOKEN = os.environ.get("TOKEN", "9167674098:AAHmzWHQOp9ABaQHq0Hhldj3_nKy_DPNrvs")
+TOKEN = os.environ.get("TOKEN", "").strip()
+if not TOKEN:
+  raise RuntimeError("TOKEN ortam değişkeni tanımlı değil.")
+
 SENIN_CHAT_ID = 1580643378
 
 bot = telebot.TeleBot(TOKEN)
@@ -31,7 +34,7 @@ son_pump_uyari = {}
 son_kirilma_uyari = {}
 son_sikisma_uyari = {}
 TARAMA_BEKLEME_SN = 1800  # Aynı coin için 30 dk bekleme
-SIKISMA_BEKLEME_SN = 3600  # Sıkışma alarmı için 60 dk spam koruması
+SIKISMA_BEKLEME_SN = 7200  # Sıkışma alarmı için 120 dk spam koruması
 
 # ==========================================
 # SANAL SİMÜLASYON PARAMETRELERİ (GERÇEK İŞLEM YOK)
@@ -132,6 +135,11 @@ hafiza_state = {
         "tp": 0,
         "stop": 0,
         "net_pnl_pct": 0.0,
+    },
+    "uyari_zamanlari": {
+        "pump": {},
+        "kirilma": {},
+        "sikisma": {},
     },
     "son_sha": None,
     "son_kayit_ts": 0.0,
@@ -304,6 +312,10 @@ def github_hafiza_yukle():
         ilk_haber_taramasi = False
       if "sanal_ozet" in parsed:
         hafiza_state["sanal_ozet"] = parsed["sanal_ozet"]
+      uz = parsed.get("uyari_zamanlari", {})
+      son_pump_uyari.update(uz.get("pump", {}))
+      son_kirilma_uyari.update(uz.get("kirilma", {}))
+      son_sikisma_uyari.update(uz.get("sikisma", {}))
       hafiza_state["son_sha"] = veri.get("sha")
       ogrenme_agirliklarini_guncelle()
       sanal_ozeti_guncelle()
@@ -319,12 +331,18 @@ def github_hafiza_kaydet(zorla=False):
     if not zorla and (simdi - hafiza_state["son_kayit_ts"] < 900):
       return
     idler = list(dict.fromkeys(list(gorulen_post_idler)[-200:]))
+    uyari_zamanlari = {
+        "pump": dict(son_pump_uyari),
+        "kirilma": dict(son_kirilma_uyari),
+        "sikisma": dict(son_sikisma_uyari),
+    }
     payload = {
         "guncelleme_ts": simdi,
         "kayitlar": hafiza_state["kayitlar"][-MAX_GOZLEM_KAYIT:],
         "gorulen_idler": idler,
         "rejim_agirlik": hafiza_state["rejim_agirlik"],
         "sanal_ozet": hafiza_state.get("sanal_ozet", {}),
+        "uyari_zamanlari": uyari_zamanlari,
     }
     sha = hafiza_state.get("son_sha")
     hafiza_state["son_kayit_ts"] = simdi
@@ -762,7 +780,7 @@ def otomatik_tarayici_dongusu():
 
           if "SIKIŞMA" in bb_durum and (simdi - son_sikisma_uyari.get(sembol, 0) > SIKISMA_BEKLEME_SN):
             yukari_egilim = (
-                hacim_orani >= 10
+                hacim_orani >= 50
                 and rsi >= 52
                 and (fiyat >= bb_ust * 0.995 or rsi >= 58)
             )
@@ -992,7 +1010,17 @@ def genel_cevap(message):
 
 
 def botu_calistir():
-  bot.infinity_polling(skip_pending=True, timeout=20, long_polling_timeout=20)
+  while True:
+    try:
+      bot.infinity_polling(
+          skip_pending=True,
+          timeout=20,
+          long_polling_timeout=20,
+          logger_level=None,
+      )
+    except Exception as e:
+      print(f"Polling kesintisi, 8sn sonra yeniden deneniyor: {e}")
+      time.sleep(8)
 
 
 if __name__ == "__main__":
