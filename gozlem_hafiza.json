@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798540835.6210206,
+  "guncelleme_ts": 1798541746.8180137,
   "kayitlar": [
     {
       "id": 1,
@@ -519,7 +519,9 @@
       ],
       "rejim": "FED_PENCERESI",
       "ts": 1798531689.6963623,
-      "etiket_30m": null
+      "etiket_30m": "FAKEOUT",
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": -0.041
     },
     {
       "id": 38,
@@ -533,6 +535,20 @@
       ],
       "rejim": "FED_PENCERESI",
       "ts": 1798531689.6963623,
+      "etiket_30m": "FAKEOUT",
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": -0.189
+    },
+    {
+      "id": 39,
+      "sembol": "BTCUSDT",
+      "yon": "ASAGI",
+      "fiyat": 48316.31,
+      "btc_hacim": 72.12213752101559,
+      "btc_deg15": -0.11221694835642504,
+      "bayraklar": [],
+      "rejim": "NORMAL",
+      "ts": 1798541411.7162962,
       "etiket_30m": null
     }
   ],
@@ -572,7 +588,7 @@
     },
     "FED_PENCERESI": {
       "onay": 1,
-      "fakeout": 0,
+      "fakeout": 2,
       "ceza": 0.0
     },
     "PAZAR_PAZARTESI_22_09_TR": {
@@ -582,17 +598,17 @@
     }
   },
   "sanal_ozet": {
-    "islem": 36,
+    "islem": 38,
     "tp": 0,
     "stop": 1,
-    "net_pnl_pct": 11.007
+    "net_pnl_pct": 10.777
   },
   "uyari_zamanlari": {
     "pump": {},
     "kirilma": {
       "ETHUSDT": 1798531689.6963623,
       "SOLUSDT": 1798515797.4273405,
-      "BTCUSDT": 1798531689.6963623
+      "BTCUSDT": 1798541411.7162962
     },
     "sikisma": {
       "ETHUSDT": 1798488522.6316578,
