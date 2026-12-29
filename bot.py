@@ -56,6 +56,7 @@ NORMAL_CEZA_LIMIT = 0.25
 # ==========================================
 STOP_AVI_FITIL_PCT = 0.80      # Fitil / geri dönüş eşiği (%)
 STOP_AVI_HACIM_ESIGI = 40.0    # İğne anında hacim sıçraması (%)
+RECLAIM_ESIK_PCT = 0.35        # Stop avı sonrası geri toplanma eşiği (%)
 
 # ==========================================
 # ÇOKLU ALARM ALICILARI
@@ -273,7 +274,6 @@ def sinyal_gecerli_mi(rejim, hacim_orani, rsi=None, ceza_puani=0.0, yon=None):
     return False
 
   if str(rejim).upper() == "NORMAL":
-    # Sert ceza kilidi: NORMAL rejimde ceza >= 0.25 iken yeni gözlem/alarm açma
     if ceza_puani >= NORMAL_CEZA_LIMIT:
       return False
     if hacim_orani < NORMAL_HACIM_LIMIT:
@@ -301,6 +301,73 @@ def stop_avi_suphesi_kontrol(sembol, fiyat, bb_alt, sma20, hacim_orani):
     if sma_mesafe_pct <= max(4.0, STOP_AVI_FITIL_PCT * 5.0):
       return True, skor
   return False, 0.0
+
+
+def yonlu_sapma_pct(yon, giris, fiyat):
+  if not giris or giris <= 0 or not fiyat or fiyat <= 0:
+    return None
+  if str(yon).upper() == "YUKARI":
+    return ((fiyat - giris) / giris) * 100.0
+  return ((giris - fiyat) / giris) * 100.0
+
+
+def acik_gozlemleri_guncelle(simdi):
+  degisti = False
+  fiyat_cache = {}
+  for k in hafiza_state["kayitlar"]:
+    if k.get("etiket_30m") is not None:
+      continue
+    giris = float(k.get("fiyat") or 0.0)
+    yon = str(k.get("yon") or "YUKARI").upper()
+    ts = float(k.get("ts") or simdi)
+    if giris <= 0:
+      continue
+
+    sembol = k.get("sembol")
+    if sembol not in fiyat_cache:
+      try:
+        f_now, _, _, _, _, _, _, _, _, _, _, _, _ = veri_cek_ve_hesapla(sembol)
+        fiyat_cache[sembol] = f_now
+      except Exception:
+        fiyat_cache[sembol] = None
+    f_now = fiyat_cache.get(sembol)
+    if not f_now or f_now <= 0:
+      continue
+
+    yonlu = yonlu_sapma_pct(yon, giris, f_now)
+    if yonlu is not None:
+      mevcut_mfe = k.get("mfe_pct")
+      mevcut_mae = k.get("mae_pct")
+      yeni_mfe = yonlu if mevcut_mfe is None else max(float(mevcut_mfe), yonlu)
+      yeni_mae = yonlu if mevcut_mae is None else min(float(mevcut_mae), yonlu)
+      if yeni_mfe != mevcut_mfe or yeni_mae != mevcut_mae:
+        k["mfe_pct"] = round(yeni_mfe, 3)
+        k["mae_pct"] = round(yeni_mae, 3)
+        degisti = True
+
+    if k.get("stop_avi_suphesi") and k.get("reclaim_pct") is None:
+      ham_pct = ((f_now - giris) / giris) * 100.0
+      reclaim_yonlu = -ham_pct if yon == "ASAGI" else ham_pct
+      if reclaim_yonlu >= RECLAIM_ESIK_PCT:
+        k["reclaim_pct"] = round(reclaim_yonlu, 3)
+        k["reclaim_ts"] = simdi
+        k["reclaim_durum"] = "GERI_TOPLANDI"
+        degisti = True
+
+    if simdi - ts >= 1800:
+      fark_pct = ((f_now - giris) / giris) * 100.0
+      if yon == "YUKARI":
+        k["etiket_30m"] = "ONAY" if fark_pct >= 0.5 else "FAKEOUT"
+      else:
+        k["etiket_30m"] = "ONAY" if fark_pct <= -0.5 else "FAKEOUT"
+      if k.get("stop_avi_suphesi") and k.get("reclaim_durum") is None:
+        reclaim_yonlu = -fark_pct if yon == "ASAGI" else fark_pct
+        k["reclaim_pct"] = round(reclaim_yonlu, 3)
+        k["reclaim_durum"] = "GERI_TOPLANDI" if reclaim_yonlu >= RECLAIM_ESIK_PCT else "KALICI_KIRILIM"
+      sanal_pozisyon_kapat(k, f_now)
+      degisti = True
+
+  return degisti
 
 
 def ogrenme_agirliklarini_guncelle():
@@ -728,26 +795,12 @@ def gozlem_kaydet_ve_etiketle(
     stop_avi_suphesi=False,
     stop_avi_skor=0.0,
 ):
-  etiket_degisti = False
   with gozlem_lock:
-    for k in hafiza_state["kayitlar"]:
-      if k.get("etiket_30m") is None and (simdi - k["ts"] >= 1800):
-        try:
-          f_now, _, _, _, _, _, _, _, _, _, _, _, _ = veri_cek_ve_hesapla(k["sembol"])
-          fark_pct = ((f_now - k["fiyat"]) / k["fiyat"]) * 100
-          if k["yon"] == "YUKARI":
-            k["etiket_30m"] = "ONAY" if fark_pct >= 0.5 else "FAKEOUT"
-          else:
-            k["etiket_30m"] = "ONAY" if fark_pct <= -0.5 else "FAKEOUT"
-          sanal_pozisyon_kapat(k, f_now)
-          etiket_degisti = True
-        except Exception:
-          pass
+    etiket_degisti = acik_gozlemleri_guncelle(simdi)
 
     btc_hacim = btc_veri[0] if btc_veri else None
     rejim = rejim_anahtari_bul(btc_hacim, bayraklar)
     ceza = hafiza_state["rejim_agirlik"].get(rejim, {}).get("ceza", 0.0)
-    # NORMAL rejimde ceza >= 0.25 iken yeni gözlem kaydı ekleme (mevcut açıkların 30m kapanışını yine işledik)
     if rejim == "NORMAL" and float(ceza or 0.0) >= NORMAL_CEZA_LIMIT:
       if etiket_degisti:
         ogrenme_agirliklarini_guncelle()
@@ -768,6 +821,11 @@ def gozlem_kaydet_ve_etiketle(
         "etiket_30m": None,
         "stop_avi_suphesi": bool(stop_avi_suphesi),
         "stop_avi_skor": float(stop_avi_skor if stop_avi_suphesi else 0.0),
+        "mfe_pct": 0.0,
+        "mae_pct": 0.0,
+        "reclaim_pct": None,
+        "reclaim_durum": None,
+        "reclaim_ts": None,
     })
     if len(hafiza_state["kayitlar"]) > MAX_GOZLEM_KAYIT:
       del hafiza_state["kayitlar"][: len(hafiza_state["kayitlar"]) - MAX_GOZLEM_KAYIT]
@@ -789,11 +847,18 @@ def ogrenme_raporu_olustur():
   kalici = "🟢 GitHub Aktif" if (GITHUB_TOKEN and GITHUB_REPO) else "🟡 RAM (Token Yok)"
   seanslar = seans_ozeti_olustur(kayitlar)
 
+  mfe_kayitlar = [float(k["mfe_pct"]) for k in kayitlar if k.get("mfe_pct") is not None]
+  mae_kayitlar = [float(k["mae_pct"]) for k in kayitlar if k.get("mae_pct") is not None]
+  reclaim_sayisi = sum(1 for k in kayitlar if k.get("reclaim_durum") == "GERI_TOPLANDI")
+  mfe_ort = (sum(mfe_kayitlar) / len(mfe_kayitlar)) if mfe_kayitlar else 0.0
+  mae_ort = (sum(mae_kayitlar) / len(mae_kayitlar)) if mae_kayitlar else 0.0
+
   satirlar = [
       "🧠 *DEMİRLEE ÖĞRENME & HAFIZA RAPORU*",
       "━━━━━━━━━━━━━━━━━━",
       f"💾 *Hafıza:* {kalici} | *Kayıt:* `{len(kayitlar)}`",
       f"✅ *Onay:* `{onay}` | ⚠️ *Fakeout:* `{fakeout}` | *İsabet:* `%{oran:.1f}`",
+      f"📏 *MFE/MAE Ort:* `%{mfe_ort:+.2f}` / `%{mae_ort:+.2f}` | *Reclaim:* `{reclaim_sayisi}`",
       "━━━━━━━━━━━━━━━━━━",
   ]
   for r_adi, d in agirlik.items():
@@ -876,6 +941,11 @@ def otomatik_tarayici_dongusu():
   while True:
     simdi = time.time()
     ninja_haber_kontrol(simdi)
+
+    with gozlem_lock:
+      if acik_gozlemleri_guncelle(simdi):
+        ogrenme_agirliklarini_guncelle()
+        sanal_ozeti_guncelle()
 
     with liste_lock:
       aktif_liste = list(tarama_listesi)
