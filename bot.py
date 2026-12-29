@@ -228,6 +228,39 @@ def rejim_anahtari_bul(btc_hacim, bayraklar):
   return "NORMAL"
 
 
+def seans_adi_tsi(ts):
+  if not ts:
+    return "DIGER"
+  saat = datetime.fromtimestamp(float(ts), tz=TR_TZ).hour
+  if 3 <= saat < 11:
+    return "ASYA"
+  if 11 <= saat < 16:
+    return "AVRUPA"
+  if 16 <= saat < 23:
+    return "ABD"
+  return "DIGER"
+
+
+def seans_ozeti_olustur(kayitlar):
+  seanslar = {
+      "ASYA": {"onay": 0, "fakeout": 0, "zaman": 0},
+      "AVRUPA": {"onay": 0, "fakeout": 0, "zaman": 0},
+      "ABD": {"onay": 0, "fakeout": 0, "zaman": 0},
+      "DIGER": {"onay": 0, "fakeout": 0, "zaman": 0},
+  }
+  for k in kayitlar or []:
+    s_adi = seans_adi_tsi(k.get("ts"))
+    d = seanslar[s_adi]
+    et = k.get("etiket_30m")
+    if et == "ONAY":
+      d["onay"] += 1
+    elif et == "FAKEOUT":
+      d["fakeout"] += 1
+    if str(k.get("sanal_sonuc", "")).upper() == "ZAMAN":
+      d["zaman"] += 1
+  return seanslar
+
+
 def sinyal_gecerli_mi(rejim, hacim_orani, rsi=None, ceza_puani=0.0, yon=None):
   hacim_orani = float(hacim_orani or 0.0)
   ceza_puani = float(ceza_puani or 0.0)
@@ -252,10 +285,6 @@ def sinyal_gecerli_mi(rejim, hacim_orani, rsi=None, ceza_puani=0.0, yon=None):
 
 
 def stop_avi_suphesi_kontrol(sembol, fiyat, bb_alt, sma20, hacim_orani):
-  """
-  Fiyat alt bandın altına sarkıp SMA20/BB_ALT çevresine hızla tepki veriyorsa
-  stop patlatma / likidite süpürme şüphesi üretir.
-  """
   if not bb_alt or bb_alt <= 0 or fiyat <= 0:
     return False, 0.0
 
@@ -744,6 +773,7 @@ def ogrenme_raporu_olustur():
   fakeout = sum(1 for k in etiketli if k["etiket_30m"] == "FAKEOUT")
   oran = (onay / len(etiketli) * 100) if etiketli else 0.0
   kalici = "🟢 GitHub Aktif" if (GITHUB_TOKEN and GITHUB_REPO) else "🟡 RAM (Token Yok)"
+  seanslar = seans_ozeti_olustur(kayitlar)
 
   satirlar = [
       "🧠 *DEMİRLEE ÖĞRENME & HAFIZA RAPORU*",
@@ -755,6 +785,13 @@ def ogrenme_raporu_olustur():
   for r_adi, d in agirlik.items():
     satirlar.append(
         f"• `{r_adi}`: `{d['onay']}` onay / `{d['fakeout']}` fakeout | ceza `{d['ceza']:+.3f}`"
+    )
+  satirlar.append("━━━━━━━━━━━━━━━━━━")
+  satirlar.append("🕒 *TSİ Seans Dağılımı (Onay / Fakeout / Zaman):*")
+  for s_adi in ("ASYA", "AVRUPA", "ABD", "DIGER"):
+    sd = seanslar[s_adi]
+    satirlar.append(
+        f"• `{s_adi}`: `{sd['onay']}` / `{sd['fakeout']}` / `{sd['zaman']}`"
     )
   return "\n".join(satirlar)
 
