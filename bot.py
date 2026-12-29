@@ -45,6 +45,13 @@ SANAL_TP_PCT = 1.50
 SANAL_SL_PCT = 1.00
 
 # ==========================================
+# NORMAL REJİM FİLTRE EŞİKLERİ
+# ==========================================
+TEMEL_HACIM_LIMIT = 50.0
+NORMAL_HACIM_LIMIT = 65.0
+NORMAL_CEZA_LIMIT = 0.25
+
+# ==========================================
 # ÇOKLU ALARM ALICILARI
 # ==========================================
 def _alarm_idler_yukle():
@@ -134,7 +141,11 @@ hafiza_state = {
         "islem": 0,
         "tp": 0,
         "stop": 0,
+        "zaman": 0,
         "net_pnl_pct": 0.0,
+        "tp_stop_pnl_pct": 0.0,
+        "zaman_pnl_pct": 0.0,
+        "zaman_ort_pct": 0.0,
     },
     "uyari_zamanlari": {
         "pump": {},
@@ -211,6 +222,29 @@ def rejim_anahtari_bul(btc_hacim, bayraklar):
   return "NORMAL"
 
 
+def sinyal_gecerli_mi(rejim, hacim_orani, rsi=None, ceza_puani=0.0, yon=None):
+  hacim_orani = float(hacim_orani or 0.0)
+  ceza_puani = float(ceza_puani or 0.0)
+
+  if hacim_orani < TEMEL_HACIM_LIMIT:
+    return False
+
+  if str(rejim).upper() == "NORMAL":
+    if ceza_puani >= NORMAL_CEZA_LIMIT:
+      return False
+    if hacim_orani < NORMAL_HACIM_LIMIT:
+      return False
+    if rsi is not None and yon:
+      yon_u = str(yon).upper()
+      rsi_f = float(rsi)
+      if yon_u in ("LONG", "YUKARI") and not (52.0 <= rsi_f <= 72.0):
+        return False
+      if yon_u in ("SHORT", "ASAGI") and not (28.0 <= rsi_f <= 48.0):
+        return False
+
+  return True
+
+
 def ogrenme_agirliklarini_guncelle():
   agirlik = hafiza_state["rejim_agirlik"]
   for k in agirlik:
@@ -262,15 +296,40 @@ def sanal_pozisyon_kapat(kayit, cikis_fiyati):
 
   kayit["sanal_sonuc"] = sonuc
   kayit["sanal_pnl_pct"] = round(net_pct, 3)
+  kayit["sanal_cikis_ts"] = time.time()
 
 
 def sanal_ozeti_guncelle():
   kapanan = [k for k in hafiza_state["kayitlar"] if "sanal_pnl_pct" in k]
+  tp = stop = zaman = 0
+  net_pnl = 0.0
+  tp_stop_pnl = 0.0
+  zaman_pnl = 0.0
+
+  for k in kapanan:
+    pnl = float(k.get("sanal_pnl_pct", 0.0))
+    sonuc = str(k.get("sanal_sonuc", "ZAMAN")).upper()
+    net_pnl += pnl
+    if sonuc == "TP":
+      tp += 1
+      tp_stop_pnl += pnl
+    elif sonuc in ("STOP", "SL"):
+      stop += 1
+      tp_stop_pnl += pnl
+    else:
+      zaman += 1
+      zaman_pnl += pnl
+
+  zaman_ort = (zaman_pnl / zaman) if zaman else 0.0
   hafiza_state["sanal_ozet"] = {
       "islem": len(kapanan),
-      "tp": sum(1 for k in kapanan if k["sanal_sonuc"] == "TP"),
-      "stop": sum(1 for k in kapanan if k["sanal_sonuc"] == "STOP"),
-      "net_pnl_pct": round(sum(k["sanal_pnl_pct"] for k in kapanan), 3),
+      "tp": tp,
+      "stop": stop,
+      "zaman": zaman,
+      "net_pnl_pct": round(net_pnl, 3),
+      "tp_stop_pnl_pct": round(tp_stop_pnl, 3),
+      "zaman_pnl_pct": round(zaman_pnl, 3),
+      "zaman_ort_pct": round(zaman_ort, 3),
   }
 
 
@@ -282,8 +341,10 @@ def sanal_pnl_raporu():
       "🧪 *DEMİRLEE SANAL LONG/SHORT RAPORU (KOMİSYON DAHİL)*\n"
       "━━━━━━━━━━━━━━━━━━\n"
       f"• Toplam Gözlem: `{kayit_sayisi}` | Kapanan Simülasyon: `{s.get('islem', 0)}`\n"
-      f"• TP: `{s.get('tp', 0)}` | STOP: `{s.get('stop', 0)}`\n"
-      f"• Net Sanal PnL: `%{s.get('net_pnl_pct', 0.0):+.3f}` (Komisyon: `%{SANAL_KOMISYON_PCT:.2f}`)"
+      f"• TP: `{s.get('tp', 0)}` | STOP: `{s.get('stop', 0)}` | ZAMAN: `{s.get('zaman', 0)}`\n"
+      f"• Net Sanal PnL: `%{s.get('net_pnl_pct', 0.0):+.3f}` (Komisyon: `%{SANAL_KOMISYON_PCT:.2f}`)\n"
+      f"• TP/STOP PnL: `%{s.get('tp_stop_pnl_pct', 0.0):+.3f}`\n"
+      f"• Zaman Çıkışı PnL: `%{s.get('zaman_pnl_pct', 0.0):+.3f}` (Ort: `%{s.get('zaman_ort_pct', 0.0):+.3f}`)"
   )
 
 
@@ -311,7 +372,7 @@ def github_hafiza_yukle():
       if idler:
         ilk_haber_taramasi = False
       if "sanal_ozet" in parsed:
-        hafiza_state["sanal_ozet"] = parsed["sanal_ozet"]
+        hafiza_state["sanal_ozet"].update(parsed["sanal_ozet"])
       uz = parsed.get("uyari_zamanlari", {})
       son_pump_uyari.update(uz.get("pump", {}))
       son_kirilma_uyari.update(uz.get("kirilma", {}))
@@ -634,7 +695,7 @@ def gozlem_kaydet_ve_etiketle(simdi, sembol, yon, fiyat, btc_veri, bayraklar):
       del hafiza_state["kayitlar"][: len(hafiza_state["kayitlar"]) - MAX_GOZLEM_KAYIT]
     if etiket_degisti:
       ogrenme_agirliklarini_guncelle()
-      sanal_ozeti_guncelle()
+    sanal_ozeti_guncelle()
 
   github_hafiza_kaydet()
 
@@ -761,12 +822,12 @@ def otomatik_tarayici_dongusu():
           fiyat, _, _, _, rsi, _, hacim_orani, _, bb_ust, bb_alt, bb_genislik, bb_durum, _ = veri_cek_ve_hesapla(sembol)
           bayraklar = makro_alarm_etiketi(simdi)
           rejim = rejim_anahtari_bul(btc_veri[0] if btc_veri else None, bayraklar)
+          ceza = hafiza_state["rejim_agirlik"].get(rejim, {}).get("ceza", 0.0)
 
           if simdi - son_kirilma_uyari.get(sembol, 0) > TARAMA_BEKLEME_SN:
             yon = "YUKARI" if (fiyat >= bb_ust and hacim_orani >= 15) else ("ASAGI" if (fiyat <= bb_alt and hacim_orani >= 15) else None)
-            if yon:
+            if yon and sinyal_gecerli_mi(rejim, hacim_orani, rsi, ceza, yon):
               son_kirilma_uyari[sembol] = simdi
-              ceza = hafiza_state["rejim_agirlik"].get(rejim, {}).get("ceza", 0.0)
               if gozlem_aktif:
                 gozlem_kaydet_ve_etiketle(simdi, sembol, yon, fiyat, btc_veri, bayraklar)
               btc_not = f"\n🔗 BTC: `%{btc_veri[0]:+.0f}` | 15dk `%{btc_veri[1]:+.2f}`" if (sembol != "BTCUSDT" and btc_veri) else ""
@@ -780,8 +841,7 @@ def otomatik_tarayici_dongusu():
 
           if "SIKIŞMA" in bb_durum and (simdi - son_sikisma_uyari.get(sembol, 0) > SIKISMA_BEKLEME_SN):
             yukari_egilim = (
-                hacim_orani >= 50
-                and rsi >= 52
+                sinyal_gecerli_mi(rejim, hacim_orani, rsi, ceza, "YUKARI")
                 and (fiyat >= bb_ust * 0.995 or rsi >= 58)
             )
             if yukari_egilim:
