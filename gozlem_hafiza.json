@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798560228.6819634,
+  "guncelleme_ts": 1798561135.4861634,
   "kayitlar": [
     {
       "id": 1,
@@ -577,7 +577,10 @@
       "bayraklar": [],
       "rejim": "NORMAL",
       "ts": 1798556328.2433538,
-      "etiket_30m": null
+      "etiket_30m": "FAKEOUT",
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": -0.897,
+      "sanal_cikis_ts": 1798560879.5981007
     },
     {
       "id": 42,
@@ -589,7 +592,10 @@
       "bayraklar": [],
       "rejim": "NORMAL",
       "ts": 1798557949.91866,
-      "etiket_30m": null
+      "etiket_30m": "FAKEOUT",
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": -0.203,
+      "sanal_cikis_ts": 1798560880.994418
     },
     {
       "id": 43,
@@ -601,7 +607,10 @@
       "bayraklar": [],
       "rejim": "NORMAL",
       "ts": 1798557949.91866,
-      "etiket_30m": null
+      "etiket_30m": "FAKEOUT",
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": -0.017,
+      "sanal_cikis_ts": 1798560882.2901967
     },
     {
       "id": 44,
@@ -613,7 +622,24 @@
       "bayraklar": [],
       "rejim": "NORMAL",
       "ts": 1798557949.91866,
-      "etiket_30m": null
+      "etiket_30m": "FAKEOUT",
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": -0.303,
+      "sanal_cikis_ts": 1798560883.509626
+    },
+    {
+      "id": 45,
+      "sembol": "SOLUSDT",
+      "yon": "ASAGI",
+      "fiyat": 59.3,
+      "btc_hacim": -45.05906505584012,
+      "btc_deg15": -0.509722891129516,
+      "bayraklar": [],
+      "rejim": "BTC_ZAYIF",
+      "ts": 1798560868.5835443,
+      "etiket_30m": null,
+      "stop_avi_suphesi": true,
+      "stop_avi_skor": 0.566
     }
   ],
   "gorulen_idler": [
@@ -643,8 +669,8 @@
   "rejim_agirlik": {
     "NORMAL": {
       "onay": 1,
-      "fakeout": 13,
-      "ceza": 0.343
+      "fakeout": 17,
+      "ceza": 0.356
     },
     "BTC_ZAYIF": {
       "onay": 12,
@@ -663,20 +689,20 @@
     }
   },
   "sanal_ozet": {
-    "islem": 40,
+    "islem": 44,
     "tp": 0,
     "stop": 2,
-    "zaman": 38,
-    "net_pnl_pct": 9.359,
+    "zaman": 42,
+    "net_pnl_pct": 7.939,
     "tp_stop_pnl_pct": -2.2,
-    "zaman_pnl_pct": 11.559,
-    "zaman_ort_pct": 0.304
+    "zaman_pnl_pct": 10.139,
+    "zaman_ort_pct": 0.241
   },
   "uyari_zamanlari": {
     "pump": {},
     "kirilma": {
       "ETHUSDT": 1798557949.91866,
-      "SOLUSDT": 1798557949.91866,
+      "SOLUSDT": 1798560868.5835443,
       "BTCUSDT": 1798557949.91866
     },
     "sikisma": {
