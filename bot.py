@@ -52,6 +52,12 @@ NORMAL_HACIM_LIMIT = 65.0
 NORMAL_CEZA_LIMIT = 0.25
 
 # ==========================================
+# STOP AVI / LİKİDİTE SÜPÜRME ŞÜPHESİ EŞİKLERİ
+# ==========================================
+STOP_AVI_FITIL_PCT = 0.80      # Fitil / geri dönüş eşiği (%)
+STOP_AVI_HACIM_ESIGI = 40.0    # İğne anında hacim sıçraması (%)
+
+# ==========================================
 # ÇOKLU ALARM ALICILARI
 # ==========================================
 def _alarm_idler_yukle():
@@ -243,6 +249,24 @@ def sinyal_gecerli_mi(rejim, hacim_orani, rsi=None, ceza_puani=0.0, yon=None):
         return False
 
   return True
+
+
+def stop_avi_suphesi_kontrol(sembol, fiyat, bb_alt, sma20, hacim_orani):
+  """
+  Fiyat alt bandın altına sarkıp SMA20/BB_ALT çevresine hızla tepki veriyorsa
+  stop patlatma / likidite süpürme şüphesi üretir.
+  """
+  if not bb_alt or bb_alt <= 0 or fiyat <= 0:
+    return False, 0.0
+
+  alt_sapma_pct = ((bb_alt - fiyat) / bb_alt) * 100.0
+  sma_mesafe_pct = abs((fiyat - sma20) / sma20) * 100.0 if sma20 > 0 else 0.0
+
+  if fiyat <= bb_alt * 1.002 and hacim_orani >= STOP_AVI_HACIM_ESIGI:
+    skor = round(min(1.0, (hacim_orani / 100.0) + max(0.0, alt_sapma_pct) * 0.25), 3)
+    if sma_mesafe_pct <= max(4.0, STOP_AVI_FITIL_PCT * 5.0):
+      return True, skor
+  return False, 0.0
 
 
 def ogrenme_agirliklarini_guncelle():
@@ -660,7 +684,16 @@ def coin_analiz_getir(sembol="BTCUSDT"):
     return f"❌ `{sembol}` verisi alınamadı."
 
 
-def gozlem_kaydet_ve_etiketle(simdi, sembol, yon, fiyat, btc_veri, bayraklar):
+def gozlem_kaydet_ve_etiketle(
+    simdi,
+    sembol,
+    yon,
+    fiyat,
+    btc_veri,
+    bayraklar,
+    stop_avi_suphesi=False,
+    stop_avi_skor=0.0,
+):
   etiket_degisti = False
   with gozlem_lock:
     for k in hafiza_state["kayitlar"]:
@@ -690,6 +723,8 @@ def gozlem_kaydet_ve_etiketle(simdi, sembol, yon, fiyat, btc_veri, bayraklar):
         "rejim": rejim,
         "ts": simdi,
         "etiket_30m": None,
+        "stop_avi_suphesi": bool(stop_avi_suphesi),
+        "stop_avi_skor": float(stop_avi_skor if stop_avi_suphesi else 0.0),
     })
     if len(hafiza_state["kayitlar"]) > MAX_GOZLEM_KAYIT:
       del hafiza_state["kayitlar"][: len(hafiza_state["kayitlar"]) - MAX_GOZLEM_KAYIT]
@@ -819,7 +854,7 @@ def otomatik_tarayici_dongusu():
 
       if kirilma_kontrol_et:
         try:
-          fiyat, _, _, _, rsi, _, hacim_orani, _, bb_ust, bb_alt, bb_genislik, bb_durum, _ = veri_cek_ve_hesapla(sembol)
+          fiyat, _, _, _, rsi, sma20, hacim_orani, _, bb_ust, bb_alt, bb_genislik, bb_durum, _ = veri_cek_ve_hesapla(sembol)
           bayraklar = makro_alarm_etiketi(simdi)
           rejim = rejim_anahtari_bul(btc_veri[0] if btc_veri else None, bayraklar)
           ceza = hafiza_state["rejim_agirlik"].get(rejim, {}).get("ceza", 0.0)
@@ -827,16 +862,34 @@ def otomatik_tarayici_dongusu():
           if simdi - son_kirilma_uyari.get(sembol, 0) > TARAMA_BEKLEME_SN:
             yon = "YUKARI" if (fiyat >= bb_ust and hacim_orani >= 15) else ("ASAGI" if (fiyat <= bb_alt and hacim_orani >= 15) else None)
             if yon and sinyal_gecerli_mi(rejim, hacim_orani, rsi, ceza, yon):
+              stop_avi_mi, stop_avi_skor = stop_avi_suphesi_kontrol(
+                  sembol, fiyat, bb_alt, sma20, hacim_orani
+              )
+              avi_aktif = bool(yon == "ASAGI" and stop_avi_mi)
               son_kirilma_uyari[sembol] = simdi
               if gozlem_aktif:
-                gozlem_kaydet_ve_etiketle(simdi, sembol, yon, fiyat, btc_veri, bayraklar)
+                gozlem_kaydet_ve_etiketle(
+                    simdi,
+                    sembol,
+                    yon,
+                    fiyat,
+                    btc_veri,
+                    bayraklar,
+                    stop_avi_suphesi=avi_aktif,
+                    stop_avi_skor=stop_avi_skor if avi_aktif else 0.0,
+                )
               btc_not = f"\n🔗 BTC: `%{btc_veri[0]:+.0f}` | 15dk `%{btc_veri[1]:+.2f}`" if (sembol != "BTCUSDT" and btc_veri) else ""
               makro_not = f"\n🚨 Rejim: {', '.join(bayraklar)}" if bayraklar else ""
+              stop_avi_not = (
+                  f"\n🪤 Stop Patlatma Şüphesi: EVET (skor `{stop_avi_skor:.2f}`)"
+                  if avi_aktif
+                  else ""
+              )
               ikon = "🚀" if yon == "YUKARI" else "🔻"
               alarm_gonder(
                   f"{ikon} *{yon} KIRILIM GÖZLEMİ* (`{coin_adi}`)\n"
                   f"💰 `{fiyat_formatla(fiyat)}` | Hacim `+%{hacim_orani:.0f}` | RSI `{rsi:.1f}`\n"
-                  f"🧠 Rejim `{rejim}` ceza `{ceza:+.3f}`{btc_not}{makro_not}"
+                  f"🧠 Rejim `{rejim}` ceza `{ceza:+.3f}`{btc_not}{makro_not}{stop_avi_not}"
               )
 
           if "SIKIŞMA" in bb_durum and (simdi - son_sikisma_uyari.get(sembol, 0) > SIKISMA_BEKLEME_SN):
