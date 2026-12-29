@@ -273,6 +273,7 @@ def sinyal_gecerli_mi(rejim, hacim_orani, rsi=None, ceza_puani=0.0, yon=None):
     return False
 
   if str(rejim).upper() == "NORMAL":
+    # Sert ceza kilidi: NORMAL rejimde ceza >= 0.25 iken yeni gözlem/alarm açma
     if ceza_puani >= NORMAL_CEZA_LIMIT:
       return False
     if hacim_orani < NORMAL_HACIM_LIMIT:
@@ -745,6 +746,15 @@ def gozlem_kaydet_ve_etiketle(
 
     btc_hacim = btc_veri[0] if btc_veri else None
     rejim = rejim_anahtari_bul(btc_hacim, bayraklar)
+    ceza = hafiza_state["rejim_agirlik"].get(rejim, {}).get("ceza", 0.0)
+    # NORMAL rejimde ceza >= 0.25 iken yeni gözlem kaydı ekleme (mevcut açıkların 30m kapanışını yine işledik)
+    if rejim == "NORMAL" and float(ceza or 0.0) >= NORMAL_CEZA_LIMIT:
+      if etiket_degisti:
+        ogrenme_agirliklarini_guncelle()
+      sanal_ozeti_guncelle()
+      github_hafiza_kaydet()
+      return
+
     hafiza_state["kayitlar"].append({
         "id": len(hafiza_state["kayitlar"]) + 1,
         "sembol": sembol,
@@ -901,8 +911,9 @@ def otomatik_tarayici_dongusu():
           bayraklar = makro_alarm_etiketi(simdi)
           rejim = rejim_anahtari_bul(btc_veri[0] if btc_veri else None, bayraklar)
           ceza = hafiza_state["rejim_agirlik"].get(rejim, {}).get("ceza", 0.0)
+          normal_kilitli = (rejim == "NORMAL" and float(ceza or 0.0) >= NORMAL_CEZA_LIMIT)
 
-          if simdi - son_kirilma_uyari.get(sembol, 0) > TARAMA_BEKLEME_SN:
+          if not normal_kilitli and simdi - son_kirilma_uyari.get(sembol, 0) > TARAMA_BEKLEME_SN:
             yon = "YUKARI" if (fiyat >= bb_ust and hacim_orani >= 15) else ("ASAGI" if (fiyat <= bb_alt and hacim_orani >= 15) else None)
             if yon and sinyal_gecerli_mi(rejim, hacim_orani, rsi, ceza, yon):
               stop_avi_mi, stop_avi_skor = stop_avi_suphesi_kontrol(
@@ -935,7 +946,7 @@ def otomatik_tarayici_dongusu():
                   f"🧠 Rejim `{rejim}` ceza `{ceza:+.3f}`{btc_not}{makro_not}{stop_avi_not}"
               )
 
-          if "SIKIŞMA" in bb_durum and (simdi - son_sikisma_uyari.get(sembol, 0) > SIKISMA_BEKLEME_SN):
+          if not normal_kilitli and "SIKIŞMA" in bb_durum and (simdi - son_sikisma_uyari.get(sembol, 0) > SIKISMA_BEKLEME_SN):
             yukari_egilim = (
                 sinyal_gecerli_mi(rejim, hacim_orani, rsi, ceza, "YUKARI")
                 and (fiyat >= bb_ust * 0.995 or rsi >= 58)
