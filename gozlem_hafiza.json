@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798554454.236848,
+  "guncelleme_ts": 1798555364.7475934,
   "kayitlar": [
     {
       "id": 1,
@@ -549,6 +549,20 @@
       "bayraklar": [],
       "rejim": "NORMAL",
       "ts": 1798541411.7162962,
+      "etiket_30m": "FAKEOUT",
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": -0.318
+    },
+    {
+      "id": 40,
+      "sembol": "SOLUSDT",
+      "yon": "YUKARI",
+      "fiyat": 59.83,
+      "btc_hacim": 23.88881433090837,
+      "btc_deg15": 0.06559843588858083,
+      "bayraklar": [],
+      "rejim": "NORMAL",
+      "ts": 1798555030.9400177,
       "etiket_30m": null
     }
   ],
@@ -579,8 +593,8 @@
   "rejim_agirlik": {
     "NORMAL": {
       "onay": 1,
-      "fakeout": 11,
-      "ceza": 0.333
+      "fakeout": 12,
+      "ceza": 0.338
     },
     "BTC_ZAYIF": {
       "onay": 12,
@@ -599,10 +613,10 @@
     }
   },
   "sanal_ozet": {
-    "islem": 38,
+    "islem": 39,
     "tp": 0,
     "stop": 1,
-    "net_pnl_pct": 10.777
+    "net_pnl_pct": 10.459
   },
   "uyari_zamanlari": {
     "pump": {},
@@ -614,7 +628,7 @@
     "sikisma": {
       "ETHUSDT": 1798488522.6316578,
       "BTCUSDT": 1798522608.4262094,
-      "SOLUSDT": 1798519365.623807
+      "SOLUSDT": 1798555030.9400177
     }
   }
 }
