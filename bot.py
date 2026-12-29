@@ -243,10 +243,10 @@ def seans_adi_tsi(ts):
 
 def seans_ozeti_olustur(kayitlar):
   seanslar = {
-      "ASYA": {"onay": 0, "fakeout": 0, "zaman": 0},
-      "AVRUPA": {"onay": 0, "fakeout": 0, "zaman": 0},
-      "ABD": {"onay": 0, "fakeout": 0, "zaman": 0},
-      "DIGER": {"onay": 0, "fakeout": 0, "zaman": 0},
+      "ASYA": {"onay": 0, "fakeout": 0, "zaman": 0, "stop_avi": 0, "stop_avi_onay": 0},
+      "AVRUPA": {"onay": 0, "fakeout": 0, "zaman": 0, "stop_avi": 0, "stop_avi_onay": 0},
+      "ABD": {"onay": 0, "fakeout": 0, "zaman": 0, "stop_avi": 0, "stop_avi_onay": 0},
+      "DIGER": {"onay": 0, "fakeout": 0, "zaman": 0, "stop_avi": 0, "stop_avi_onay": 0},
   }
   for k in kayitlar or []:
     s_adi = seans_adi_tsi(k.get("ts"))
@@ -258,6 +258,10 @@ def seans_ozeti_olustur(kayitlar):
       d["fakeout"] += 1
     if str(k.get("sanal_sonuc", "")).upper() == "ZAMAN":
       d["zaman"] += 1
+    if k.get("stop_avi_suphesi"):
+      d["stop_avi"] += 1
+      if et == "ONAY":
+        d["stop_avi_onay"] += 1
   return seanslar
 
 
@@ -787,11 +791,13 @@ def ogrenme_raporu_olustur():
         f"• `{r_adi}`: `{d['onay']}` onay / `{d['fakeout']}` fakeout | ceza `{d['ceza']:+.3f}`"
     )
   satirlar.append("━━━━━━━━━━━━━━━━━━")
-  satirlar.append("🕒 *TSİ Seans Dağılımı (Onay / Fakeout / Zaman):*")
+  satirlar.append("🕒 *TSİ Seans Dağılımı (Onay / Fakeout / Zaman | Av):*")
   for s_adi in ("ASYA", "AVRUPA", "ABD", "DIGER"):
     sd = seanslar[s_adi]
+    oran_av = (sd["stop_avi"] / max(1, sd["onay"] + sd["fakeout"] + sd["zaman"])) * 100.0
     satirlar.append(
-        f"• `{s_adi}`: `{sd['onay']}` / `{sd['fakeout']}` / `{sd['zaman']}`"
+        f"• `{s_adi}`: `{sd['onay']}` / `{sd['fakeout']}` / `{sd['zaman']}` "
+        f"| 🪤 `{sd['stop_avi']}` (`%{oran_av:.0f}`, onay `{sd['stop_avi_onay']}`)"
     )
   return "\n".join(satirlar)
 
