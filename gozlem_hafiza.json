@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798556266.6198168,
+  "guncelleme_ts": 1798557176.0336983,
   "kayitlar": [
     {
       "id": 1,
@@ -564,6 +564,18 @@
       "rejim": "NORMAL",
       "ts": 1798555030.9400177,
       "etiket_30m": null
+    },
+    {
+      "id": 41,
+      "sembol": "BTCUSDT",
+      "yon": "YUKARI",
+      "fiyat": 48410.18,
+      "btc_hacim": 52.38440259597574,
+      "btc_deg15": 0.19426312253911782,
+      "bayraklar": [],
+      "rejim": "NORMAL",
+      "ts": 1798556328.2433538,
+      "etiket_30m": null
     }
   ],
   "gorulen_idler": [
@@ -627,7 +639,7 @@
     },
     "sikisma": {
       "ETHUSDT": 1798488522.6316578,
-      "BTCUSDT": 1798522608.4262094,
+      "BTCUSDT": 1798556328.2433538,
       "SOLUSDT": 1798555030.9400177
     }
   }
