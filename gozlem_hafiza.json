@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798506337.3170774,
+  "guncelleme_ts": 1798507250.7221868,
   "kayitlar": [
     {
       "id": 1,
@@ -389,7 +389,9 @@
       "bayraklar": [],
       "rejim": "NORMAL",
       "ts": 1798500883.634795,
-      "etiket_30m": null
+      "etiket_30m": "FAKEOUT",
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": 0.313
     },
     {
       "id": 29,
@@ -401,7 +403,9 @@
       "bayraklar": [],
       "rejim": "NORMAL",
       "ts": 1798500883.634795,
-      "etiket_30m": null
+      "etiket_30m": "FAKEOUT",
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": 0.313
     },
     {
       "id": 30,
@@ -413,7 +417,9 @@
       "bayraklar": [],
       "rejim": "NORMAL",
       "ts": 1798500883.634795,
-      "etiket_30m": null
+      "etiket_30m": "ONAY",
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": 0.419
     },
     {
       "id": 31,
@@ -425,6 +431,20 @@
       "bayraklar": [],
       "rejim": "NORMAL",
       "ts": 1798500883.634795,
+      "etiket_30m": "FAKEOUT",
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": 0.1
+    },
+    {
+      "id": 32,
+      "sembol": "BTCUSDT",
+      "yon": "YUKARI",
+      "fiyat": 49198.84,
+      "btc_hacim": 29.144838970880983,
+      "btc_deg15": 0.5218062886862329,
+      "bayraklar": [],
+      "rejim": "NORMAL",
+      "ts": 1798506722.0155966,
       "etiket_30m": null
     }
   ],
@@ -452,9 +472,9 @@
   ],
   "rejim_agirlik": {
     "NORMAL": {
-      "onay": 0,
-      "fakeout": 6,
-      "ceza": 0.4
+      "onay": 1,
+      "fakeout": 9,
+      "ceza": 0.32
     },
     "BTC_ZAYIF": {
       "onay": 12,
@@ -473,17 +493,17 @@
     }
   },
   "sanal_ozet": {
-    "islem": 27,
+    "islem": 31,
     "tp": 0,
     "stop": 0,
-    "net_pnl_pct": 10.404
+    "net_pnl_pct": 11.549
   },
   "uyari_zamanlari": {
     "pump": {},
     "kirilma": {
       "ETHUSDT": 1798500883.634795,
       "SOLUSDT": 1798500883.634795,
-      "BTCUSDT": 1798500883.634795
+      "BTCUSDT": 1798506722.0155966
     },
     "sikisma": {
       "ETHUSDT": 1798488522.6316578,
