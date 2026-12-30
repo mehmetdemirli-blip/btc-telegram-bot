@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798640730.104417,
+  "guncelleme_ts": 1798641655.8915899,
   "kayitlar": [
     {
       "id": 1,
@@ -806,7 +806,7 @@
       "stop_avi_suphesi": false,
       "stop_avi_skor": 0.0,
       "mfe_pct": 0.07,
-      "mae_pct": -0.268,
+      "mae_pct": -1.132,
       "reclaim_pct": null,
       "reclaim_durum": null,
       "reclaim_ts": null
@@ -825,7 +825,7 @@
       "stop_avi_suphesi": false,
       "stop_avi_skor": 0.0,
       "mfe_pct": 0.07,
-      "mae_pct": -0.268,
+      "mae_pct": -1.132,
       "reclaim_pct": null,
       "reclaim_durum": null,
       "reclaim_ts": null
