@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798655090.988212,
+  "guncelleme_ts": 1798655998.889933,
   "kayitlar": [
     {
       "id": 1,
@@ -880,7 +880,7 @@
       "stop_avi_suphesi": true,
       "stop_avi_skor": 1.0,
       "mfe_pct": 0.025,
-      "mae_pct": -0.454,
+      "mae_pct": -0.557,
       "reclaim_pct": 0.369,
       "reclaim_durum": "GERI_TOPLANDI",
       "reclaim_ts": 1798654800.0,
