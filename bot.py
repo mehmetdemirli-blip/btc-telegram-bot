@@ -22,12 +22,30 @@ SENIN_CHAT_ID = 1580643378
 bot = telebot.TeleBot(TOKEN)
 app = Flask(__name__)
 
+_ham_gonder = bot.send_message
+
+
+def _guvenli_gonder(chat_id, text, **kw):
+  """Markdown ayrıştırılamazsa mesajı düz metin olarak tekrar gönderir."""
+  try:
+    return _ham_gonder(chat_id, text, **kw)
+  except Exception as e:
+    if not kw.get("parse_mode") or "can't parse entities" not in str(e):
+      raise
+    kw.pop("parse_mode")
+    return _ham_gonder(chat_id, text, **kw)
+
+
+bot.send_message = _guvenli_gonder
+
 coin_bekleyenler = set()
 ekle_bekleyenler = set()
 cikar_bekleyenler = set()
 liste_lock = threading.Lock()
 gozlem_lock = threading.Lock()
 alarm_lock = threading.Lock()
+uyari_lock = threading.Lock()
+haber_lock = threading.Lock()
 
 tarama_listesi = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
 son_pump_uyari = {}
@@ -43,6 +61,7 @@ DEMO_ASKIDA = True
 SANAL_KOMISYON_PCT = 0.10  # Giriş+çıkış tahmini komisyon/kayma
 SANAL_TP_PCT = 1.50
 SANAL_SL_PCT = 1.00
+GOZLEM_SURE_SN = 1800  # Sanal işlem 30 dk izlenir
 
 # ==========================================
 # NORMAL REJİM FİLTRE EŞİKLERİ
@@ -58,6 +77,7 @@ STOP_AVI_FITIL_PCT = 0.80      # Fitil / geri dönüş eşiği (%)
 STOP_AVI_HACIM_ESIGI = 40.0    # İğne anında hacim sıçraması (%)
 RECLAIM_ESIK_PCT = 0.35        # Stop avı sonrası geri toplanma eşiği (%)
 
+
 # ==========================================
 # ÇOKLU ALARM ALICILARI
 # ==========================================
@@ -71,7 +91,11 @@ def _alarm_idler_yukle():
         idler.add(int(p))
   return idler
 
+
 ALARM_CHAT_IDLER = _alarm_idler_yukle()
+# Komut kullanabilenler (yalnızca ortam değişkeni + sen)
+IZINLI_IDLER = frozenset(ALARM_CHAT_IDLER)
+
 
 def alarm_gonder(metin, parse_mode="Markdown"):
   with alarm_lock:
@@ -81,6 +105,12 @@ def alarm_gonder(metin, parse_mode="Markdown"):
       bot.send_message(cid, metin, parse_mode=parse_mode)
     except Exception as e:
       print(f"Alarm gönderim hatası ({cid}): {e}")
+
+
+def md_temizle(metin):
+  """Dış kaynaklı metindeki Markdown karakterlerini temizler."""
+  return re.sub(r"[_*`\[]", " ", metin)
+
 
 # ==========================================
 # CANLI KIRILMA & PİYASA GÖZLEM AYARLARI
@@ -128,7 +158,8 @@ MAKRO_KELIMELER = (
 # ==========================================
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "").strip()
 GITHUB_REPO = os.environ.get("GITHUB_REPO", "").strip()
-GITHUB_LOG_PATH = os.environ.get("GITHUB_LOG_PATH", "gozlem_hafiza.json").strip()
+# v2: eski (hatalı) istatistikler karışmasın diye yeni dosya
+GITHUB_LOG_PATH = os.environ.get("GITHUB_LOG_PATH", "gozlem_hafiza_v2.json").strip()
 
 SELF_PING_URL = os.environ.get(
     "SELF_PING_URL", "https://btc-telegram-bot-zo5b.onrender.com"
@@ -163,9 +194,10 @@ hafiza_state = {
     "son_kayit_ts": 0.0,
 }
 
+# Piyasa verisi için Binance Global adresleri (Binance US kaldırıldı)
 BINANCE_ENDPOINTS = [
+    "https://data-api.binance.vision",
     "https://api.binance.com",
-    "https://api.binance.us",
 ]
 
 
@@ -181,6 +213,7 @@ def binance_get(path):
       r = requests.get(f"{base_url}{path}", timeout=10)
       if r.status_code == 200:
         return r.json(), base_url
+      son_hata = f"HTTP {r.status_code}"
     except Exception as e:
       son_hata = e
   raise Exception(f"Binance bağlantı hatası: {son_hata}")
@@ -244,14 +277,11 @@ def seans_adi_tsi(ts):
 
 def seans_ozeti_olustur(kayitlar):
   seanslar = {
-      "ASYA": {"onay": 0, "fakeout": 0, "zaman": 0, "stop_avi": 0, "stop_avi_onay": 0},
-      "AVRUPA": {"onay": 0, "fakeout": 0, "zaman": 0, "stop_avi": 0, "stop_avi_onay": 0},
-      "ABD": {"onay": 0, "fakeout": 0, "zaman": 0, "stop_avi": 0, "stop_avi_onay": 0},
-      "DIGER": {"onay": 0, "fakeout": 0, "zaman": 0, "stop_avi": 0, "stop_avi_onay": 0},
+      ad: {"onay": 0, "fakeout": 0, "zaman": 0, "stop_avi": 0, "stop_avi_onay": 0}
+      for ad in ("ASYA", "AVRUPA", "ABD", "DIGER")
   }
   for k in kayitlar or []:
-    s_adi = seans_adi_tsi(k.get("ts"))
-    d = seanslar[s_adi]
+    d = seanslar[seans_adi_tsi(k.get("ts"))]
     et = k.get("etiket_30m")
     if et == "ONAY":
       d["onay"] += 1
@@ -311,63 +341,84 @@ def yonlu_sapma_pct(yon, giris, fiyat):
   return ((giris - fiyat) / giris) * 100.0
 
 
-def acik_gozlemleri_guncelle(simdi):
-  degisti = False
-  fiyat_cache = {}
-  for k in hafiza_state["kayitlar"]:
-    if k.get("etiket_30m") is not None:
-      continue
-    giris = float(k.get("fiyat") or 0.0)
-    yon = str(k.get("yon") or "YUKARI").upper()
-    ts = float(k.get("ts") or simdi)
-    if giris <= 0:
-      continue
+def kaydi_degerlendir(k, mumlar, simdi):
+  """1 dk mumlarıyla MFE/MAE, TP/STOP, reclaim ve 30 dk etiketini işler."""
+  if k.get("etiket_30m") is not None:
+    return False
 
-    sembol = k.get("sembol")
-    if sembol not in fiyat_cache:
-      try:
-        f_now, _, _, _, _, _, _, _, _, _, _, _, _ = veri_cek_ve_hesapla(sembol)
-        fiyat_cache[sembol] = f_now
-      except Exception:
-        fiyat_cache[sembol] = None
-    f_now = fiyat_cache.get(sembol)
-    if not f_now or f_now <= 0:
-      continue
+  giris = float(k.get("fiyat") or 0.0)
+  yon = str(k.get("yon") or "YUKARI").upper()
+  ts = float(k.get("ts") or simdi)
+  bitis = ts + GOZLEM_SURE_SN
+  mumlar = [m for m in mumlar if len(m) >= 5 and (m[0] / 1000.0) < bitis]
+  if giris <= 0 or not mumlar:
+    return False
 
-    yonlu = yonlu_sapma_pct(yon, giris, f_now)
-    if yonlu is not None:
-      mevcut_mfe = k.get("mfe_pct")
-      mevcut_mae = k.get("mae_pct")
-      yeni_mfe = yonlu if mevcut_mfe is None else max(float(mevcut_mfe), yonlu)
-      yeni_mae = yonlu if mevcut_mae is None else min(float(mevcut_mae), yonlu)
-      if yeni_mfe != mevcut_mfe or yeni_mae != mevcut_mae:
-        k["mfe_pct"] = round(yeni_mfe, 3)
-        k["mae_pct"] = round(yeni_mae, 3)
-        degisti = True
+  mfe = float(k.get("mfe_pct") or 0.0)
+  mae = float(k.get("mae_pct") or 0.0)
 
-    if k.get("stop_avi_suphesi") and k.get("reclaim_pct") is None:
-      ham_pct = ((f_now - giris) / giris) * 100.0
-      reclaim_yonlu = -ham_pct if yon == "ASAGI" else ham_pct
-      if reclaim_yonlu >= RECLAIM_ESIK_PCT:
-        k["reclaim_pct"] = round(reclaim_yonlu, 3)
-        k["reclaim_ts"] = simdi
+  for m in mumlar:
+    yuksek, dusuk, kapanis = float(m[2]), float(m[3]), float(m[4])
+    lehte = yonlu_sapma_pct(yon, giris, yuksek if yon == "YUKARI" else dusuk)
+    aleyhte = yonlu_sapma_pct(yon, giris, dusuk if yon == "YUKARI" else yuksek)
+    if lehte is not None:
+      mfe = max(mfe, lehte)
+    if aleyhte is not None:
+      mae = min(mae, aleyhte)
+
+    if "sanal_sonuc" not in k and aleyhte is not None and lehte is not None:
+      if aleyhte <= -SANAL_SL_PCT:
+        sanal_pozisyon_kapat(k, "STOP", -SANAL_SL_PCT)
+      elif lehte >= SANAL_TP_PCT:
+        sanal_pozisyon_kapat(k, "TP", SANAL_TP_PCT)
+
+    if k.get("stop_avi_suphesi") and k.get("reclaim_durum") is None:
+      donus_pct = ((kapanis - giris) / giris) * 100.0
+      if donus_pct >= RECLAIM_ESIK_PCT:
+        k["reclaim_pct"] = round(donus_pct, 3)
+        k["reclaim_ts"] = m[0] / 1000.0
         k["reclaim_durum"] = "GERI_TOPLANDI"
-        degisti = True
 
-    if simdi - ts >= 1800:
-      fark_pct = ((f_now - giris) / giris) * 100.0
-      if yon == "YUKARI":
-        k["etiket_30m"] = "ONAY" if fark_pct >= 0.5 else "FAKEOUT"
-      else:
-        k["etiket_30m"] = "ONAY" if fark_pct <= -0.5 else "FAKEOUT"
-      if k.get("stop_avi_suphesi") and k.get("reclaim_durum") is None:
-        reclaim_yonlu = -fark_pct if yon == "ASAGI" else fark_pct
-        k["reclaim_pct"] = round(reclaim_yonlu, 3)
-        k["reclaim_durum"] = "GERI_TOPLANDI" if reclaim_yonlu >= RECLAIM_ESIK_PCT else "KALICI_KIRILIM"
-      sanal_pozisyon_kapat(k, f_now)
-      degisti = True
+  k["mfe_pct"] = round(mfe, 3)
+  k["mae_pct"] = round(mae, 3)
 
-  return degisti
+  if simdi >= bitis + 60:
+    son_kapanis = float(mumlar[-1][4])
+    yonlu = yonlu_sapma_pct(yon, giris, son_kapanis)
+    if yonlu is not None:
+      k["etiket_30m"] = "ONAY" if yonlu >= 0.5 else "FAKEOUT"
+      if "sanal_sonuc" not in k:
+        sanal_pozisyon_kapat(k, "ZAMAN", yonlu)
+    if k.get("stop_avi_suphesi") and k.get("reclaim_durum") is None:
+      k["reclaim_pct"] = round(((son_kapanis - giris) / giris) * 100.0, 3)
+      k["reclaim_durum"] = "KALICI_KIRILIM"
+
+  return True
+
+
+def acik_gozlemleri_guncelle(simdi):
+  with gozlem_lock:
+    aciklar = [k for k in hafiza_state["kayitlar"] if k.get("etiket_30m") is None]
+
+  veriler = []
+  for k in aciklar:
+    try:
+      baslangic = int(float(k["ts"]) * 1000)
+      mumlar, _ = binance_get(
+          f"/api/v3/klines?symbol={k['sembol']}&interval=1m"
+          f"&startTime={baslangic}&limit=31"
+      )
+      veriler.append((k, mumlar))
+    except Exception as e:
+      print(f"Gözlem güncelleme hatası ({k.get('sembol')}): {e}")
+
+  with gozlem_lock:
+    degisti = False
+    for k, mumlar in veriler:
+      degisti = kaydi_degerlendir(k, mumlar, simdi) or degisti
+    if degisti:
+      ogrenme_agirliklarini_guncelle()
+      sanal_ozeti_guncelle()
 
 
 def ogrenme_agirliklarini_guncelle():
@@ -398,29 +449,9 @@ def ogrenme_agirliklarini_guncelle():
       d["ceza"] = round(max(-0.25, min(0.50, ceza)), 3)
 
 
-def sanal_pozisyon_kapat(kayit, cikis_fiyati):
-  giris = kayit.get("fiyat", 0.0)
-  yon = kayit.get("yon", "YUKARI")
-  if giris <= 0 or cikis_fiyati <= 0:
-    return
-
-  if yon == "YUKARI":
-    ham_pct = ((cikis_fiyati - giris) / giris) * 100.0
-  else:
-    ham_pct = ((giris - cikis_fiyati) / giris) * 100.0
-
-  if ham_pct >= SANAL_TP_PCT:
-    sonuc = "TP"
-    net_pct = SANAL_TP_PCT - SANAL_KOMISYON_PCT
-  elif ham_pct <= -SANAL_SL_PCT:
-    sonuc = "STOP"
-    net_pct = -SANAL_SL_PCT - SANAL_KOMISYON_PCT
-  else:
-    sonuc = "ZAMAN"
-    net_pct = ham_pct - SANAL_KOMISYON_PCT
-
+def sanal_pozisyon_kapat(kayit, sonuc, ham_pct):
   kayit["sanal_sonuc"] = sonuc
-  kayit["sanal_pnl_pct"] = round(net_pct, 3)
+  kayit["sanal_pnl_pct"] = round(ham_pct - SANAL_KOMISYON_PCT, 3)
   kayit["sanal_cikis_ts"] = time.time()
 
 
@@ -462,6 +493,14 @@ def sanal_pnl_raporu():
   with gozlem_lock:
     s = dict(hafiza_state.get("sanal_ozet", {}))
     kayit_sayisi = len(hafiza_state["kayitlar"])
+    kapanan = [k for k in hafiza_state["kayitlar"] if "sanal_pnl_pct" in k]
+  ayrim = ""
+  for ad, susturulmus in (("Alarmlı", False), ("Susturulan", True)):
+    grup = [k for k in kapanan if bool(k.get("alarm_susturuldu")) == susturulmus]
+    pnl = sum(float(k["sanal_pnl_pct"]) for k in grup)
+    tp = sum(1 for k in grup if k.get("sanal_sonuc") == "TP")
+    stop = sum(1 for k in grup if k.get("sanal_sonuc") == "STOP")
+    ayrim += f"\n• {ad}: `{len(grup)}` işlem | TP `{tp}` / STOP `{stop}` | PnL `%{pnl:+.3f}`"
   return (
       "🧪 *DEMİRLEE SANAL LONG/SHORT RAPORU (KOMİSYON DAHİL)*\n"
       "━━━━━━━━━━━━━━━━━━\n"
@@ -470,7 +509,16 @@ def sanal_pnl_raporu():
       f"• Net Sanal PnL: `%{s.get('net_pnl_pct', 0.0):+.3f}` (Komisyon: `%{SANAL_KOMISYON_PCT:.2f}`)\n"
       f"• TP/STOP PnL: `%{s.get('tp_stop_pnl_pct', 0.0):+.3f}`\n"
       f"• Zaman Çıkışı PnL: `%{s.get('zaman_pnl_pct', 0.0):+.3f}` (Ort: `%{s.get('zaman_ort_pct', 0.0):+.3f}`)"
+      + ayrim
   )
+
+
+def _github_guncel_sha_al(headers):
+  url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/{GITHUB_LOG_PATH}"
+  r = requests.get(url, headers=headers, timeout=10)
+  if r.status_code == 200:
+    return r.json().get("sha")
+  return None
 
 
 def github_hafiza_yukle():
@@ -493,15 +541,17 @@ def github_hafiza_yukle():
       hafiza_state["kayitlar"] = parsed.get("kayitlar", [])[-MAX_GOZLEM_KAYIT:]
       idler = parsed.get("gorulen_idler", [])[-200:]
       hafiza_state["gorulen_idler"] = idler
-      gorulen_post_idler.update(idler)
+      with haber_lock:
+        gorulen_post_idler.update(idler)
       if idler:
         ilk_haber_taramasi = False
       if "sanal_ozet" in parsed:
         hafiza_state["sanal_ozet"].update(parsed["sanal_ozet"])
       uz = parsed.get("uyari_zamanlari", {})
-      son_pump_uyari.update(uz.get("pump", {}))
-      son_kirilma_uyari.update(uz.get("kirilma", {}))
-      son_sikisma_uyari.update(uz.get("sikisma", {}))
+      with uyari_lock:
+        son_pump_uyari.update(uz.get("pump", {}))
+        son_kirilma_uyari.update(uz.get("kirilma", {}))
+        son_sikisma_uyari.update(uz.get("sikisma", {}))
       hafiza_state["son_sha"] = veri.get("sha")
       ogrenme_agirliklarini_guncelle()
       sanal_ozeti_guncelle()
@@ -513,15 +563,17 @@ def github_hafiza_kaydet(zorla=False):
   if not (GITHUB_TOKEN and GITHUB_REPO):
     return
   simdi = time.time()
-  with gozlem_lock:
-    if not zorla and (simdi - hafiza_state["son_kayit_ts"] < 900):
-      return
+  with haber_lock:
     idler = list(dict.fromkeys(list(gorulen_post_idler)[-200:]))
+  with uyari_lock:
     uyari_zamanlari = {
         "pump": dict(son_pump_uyari),
         "kirilma": dict(son_kirilma_uyari),
         "sikisma": dict(son_sikisma_uyari),
     }
+  with gozlem_lock:
+    if not zorla and (simdi - hafiza_state["son_kayit_ts"] < 900):
+      return
     payload = {
         "guncelleme_ts": simdi,
         "kayitlar": hafiza_state["kayitlar"][-MAX_GOZLEM_KAYIT:],
@@ -530,6 +582,7 @@ def github_hafiza_kaydet(zorla=False):
         "sanal_ozet": hafiza_state.get("sanal_ozet", {}),
         "uyari_zamanlari": uyari_zamanlari,
     }
+    icerik = json.dumps(payload, ensure_ascii=False, indent=2)
     sha = hafiza_state.get("son_sha")
     hafiza_state["son_kayit_ts"] = simdi
 
@@ -538,21 +591,29 @@ def github_hafiza_kaydet(zorla=False):
       "Authorization": f"Bearer {GITHUB_TOKEN}",
       "Accept": "application/vnd.github+json",
   }
-  body = {
-      "message": "chore: demirlee gozlem hafizasi guncellendi",
-      "content": base64.b64encode(
-          json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
-      ).decode("utf-8"),
-  }
-  if sha:
-    body["sha"] = sha
-  try:
-    r = requests.put(url, headers=headers, json=body, timeout=12)
-    if r.status_code in (200, 201):
-      with gozlem_lock:
-        hafiza_state["son_sha"] = r.json().get("content", {}).get("sha")
-  except Exception as e:
-    print(f"GitHub hafıza yazma hatası: {e}")
+  encoded = base64.b64encode(icerik.encode("utf-8")).decode("utf-8")
+
+  for deneme in range(2):
+    body = {
+        "message": "chore: demirlee gozlem hafizasi guncellendi",
+        "content": encoded,
+    }
+    if sha:
+      body["sha"] = sha
+    try:
+      r = requests.put(url, headers=headers, json=body, timeout=12)
+      if r.status_code in (200, 201):
+        with gozlem_lock:
+          hafiza_state["son_sha"] = r.json().get("content", {}).get("sha")
+        return
+      if r.status_code in (409, 422) and deneme == 0:
+        sha = _github_guncel_sha_al(headers)
+        continue
+      print(f"GitHub hafıza yazılamadı: HTTP {r.status_code}")
+      return
+    except Exception as e:
+      print(f"GitHub hafıza yazma hatası: {e}")
+      return
 
 
 def haber_yorumla(metin):
@@ -608,35 +669,38 @@ def ninja_haber_kontrol(simdi, zorla_chat_id=None):
       temiz = re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", raw_text))).strip()[:500]
       bot.send_message(
           zorla_chat_id,
-          f"📰 *Son Ninja News ({post_id})*\n{temiz}\n\n{haber_yorumla(temiz)}",
+          f"📰 *Son Ninja News* (`{post_id}`)\n{md_temizle(temiz)}\n\n{haber_yorumla(temiz)}",
           parse_mode="Markdown",
       )
       return
 
     if ilk_haber_taramasi:
-      for post_id, _ in postlar:
-        gorulen_post_idler.add(post_id)
+      with haber_lock:
+        for post_id, _ in postlar:
+          gorulen_post_idler.add(post_id)
       ilk_haber_taramasi = False
       github_hafiza_kaydet(zorla=True)
       return
 
     yeni_haber = False
     for post_id, raw_text in postlar[-5:]:
-      if post_id in gorulen_post_idler:
-        continue
-      gorulen_post_idler.add(post_id)
+      with haber_lock:
+        if post_id in gorulen_post_idler:
+          continue
+        gorulen_post_idler.add(post_id)
       yeni_haber = True
       temiz = re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", raw_text))).strip()
       if any(k in temiz.lower() for k in MAKRO_KELIMELER):
         fed_alarm_bitis_ts = max(fed_alarm_bitis_ts, simdi + 180 * 60)
         alarm_gonder(
             f"📰 *NINJA NEWS MAKRO ALARMI*\n━━━━━━━━━━━━━━━━━━\n"
-            f"{temiz[:450]}\n\n{haber_yorumla(temiz)}\n"
+            f"{md_temizle(temiz[:450])}\n\n{haber_yorumla(temiz)}\n"
             f"🚨 *FED Penceresi:* 180 dk aktif (gözlem modu)"
         )
     if yeni_haber:
       github_hafiza_kaydet()
   except Exception as e:
+    print(f"Haber okuma hatası: {e}")
     if zorla_chat_id:
       bot.send_message(zorla_chat_id, f"❌ Haber okuma hatası: {e}")
 
@@ -674,13 +738,16 @@ def bollinger_hesapla(kapanislar, periyot=20, carp=2):
 
 
 def veri_cek_ve_hesapla(sembol="BTCUSDT"):
-  ticker, kaynak = binance_get(f"/api/v3/ticker/24hr?symbol={sembol}")
+  ticker, _ = binance_get(f"/api/v3/ticker/24hr?symbol={sembol}")
   fiyat = float(ticker["lastPrice"])
   degisim = float(ticker["priceChangePercent"])
   yuksek = float(ticker["highPrice"])
   dusuk = float(ticker["lowPrice"])
 
-  klines, _ = binance_get(f"/api/v3/klines?symbol={sembol}&interval=15m&limit=60")
+  klines, _ = binance_get(f"/api/v3/klines?symbol={sembol}&interval=15m&limit=61")
+  if not klines or len(klines) < 22:
+    raise ValueError(f"{sembol} için yetersiz 15m mum verisi")
+  klines = klines[:-1]  # Henüz kapanmamış mumu at
   kapanislar = [float(k[4]) for k in klines]
   hacimler = [float(k[5]) for k in klines]
 
@@ -698,16 +765,17 @@ def veri_cek_ve_hesapla(sembol="BTCUSDT"):
   ort_hacim = sum(hacimler[-21:-1]) / 20 if len(hacimler) >= 21 else sum(hacimler) / len(hacimler)
   hacim_orani = ((son_hacim / ort_hacim) - 1) * 100 if ort_hacim > 0 else 0
   degisim_15dk = ((kapanislar[-1] / kapanislar[-2]) - 1) * 100 if len(kapanislar) >= 2 and kapanislar[-2] > 0 else 0
-  borsa_adi = "Binance Global" if "binance.com" in kaynak else "Binance US"
 
   return (
       fiyat, degisim, yuksek, dusuk, rsi, sma20, hacim_orani,
-      borsa_adi, bb_ust, bb_alt, bb_genislik, bb_durum, degisim_15dk,
+      "Binance Global", bb_ust, bb_alt, bb_genislik, bb_durum, degisim_15dk,
   )
 
 
 def pump_dump_kontrol(sembol):
   klines, _ = binance_get(f"/api/v3/klines?symbol={sembol}&interval=5m&limit=6")
+  if not klines or len(klines) < 5:
+    raise ValueError(f"{sembol} için yetersiz 5m mum verisi")
   kapanislar = [float(k[4]) for k in klines]
   anlik_fiyat = kapanislar[-1]
   degisim_5dk = ((anlik_fiyat / kapanislar[-2]) - 1) * 100 if len(kapanislar) >= 2 and kapanislar[-2] > 0 else 0
@@ -750,8 +818,9 @@ def akilli_yorum_olustur(sembol, fiyat, yuksek, rsi, sma20, hacim_orani, bb_ust,
 
   bayraklar = makro_alarm_etiketi(time.time())
   rejim = rejim_anahtari_bul(btc_veri[0] if btc_veri else None, bayraklar)
-  ceza = hafiza_state["rejim_agirlik"].get(rejim, {}).get("ceza", 0.0)
-  hafiza_not = f"\n• *Öğrenen Hafıza ({rejim}):* Ceza puanı `{ceza:+.3f}`."
+  with gozlem_lock:
+    ceza = hafiza_state["rejim_agirlik"].get(rejim, {}).get("ceza", 0.0)
+  hafiza_not = f"\n• *Öğrenen Hafıza* (`{rejim}`): Ceza puanı `{ceza:+.3f}`."
 
   return (
       f"🧠 *AKILLI YORUM*\n{giris}\n\n"
@@ -774,15 +843,16 @@ def coin_analiz_getir(sembol="BTCUSDT"):
         btc_veri = None
     yorum = akilli_yorum_olustur(sembol, fiyat, yuksek, rsi, sma20, hacim_orani, bb_ust, bb_alt, bb_genislik, bb_durum, btc_veri)
     bayraklar = makro_alarm_etiketi(time.time())
-    makro_not = f"\n🚨 *Rejim:* {', '.join(bayraklar)}" if bayraklar else ""
+    makro_not = f"\n🚨 *Rejim:* `{', '.join(bayraklar)}`" if bayraklar else ""
     return (
         f"📊 *DEMİRLEE {coin_adi} GÖZLEM ({borsa_adi})*\n━━━━━━━━━━━━━━━━━━\n"
         f"💰 `{fiyat_formatla(fiyat)}` | 24s `%{degisim:+.2f}` | RSI `{rsi:.1f}`\n"
         f"🎯 {bb_durum} (`%{bb_genislik:.2f}`) | ⬆️ `{fiyat_formatla(bb_ust)}` ⬇️ `{fiyat_formatla(bb_alt)}`\n"
         f"🚦 *MOD:* Gözlem (Demo Askıda){makro_not}\n\n{yorum}"
     )
-  except Exception:
-    return f"❌ `{sembol}` verisi alınamadı."
+  except Exception as e:
+    print(f"Analiz hatası ({sembol}): {e}")
+    return f"❌ `{md_temizle(sembol)}` verisi alınamadı."
 
 
 def gozlem_kaydet_ve_etiketle(
@@ -794,31 +864,33 @@ def gozlem_kaydet_ve_etiketle(
     bayraklar,
     stop_avi_suphesi=False,
     stop_avi_skor=0.0,
+    alarm_susturuldu=False,
+    hacim_orani=None,
+    rsi=None,
+    bb_genislik=None,
+    sinyal_tipi=None,
 ):
   with gozlem_lock:
-    etiket_degisti = acik_gozlemleri_guncelle(simdi)
-
     btc_hacim = btc_veri[0] if btc_veri else None
-    rejim = rejim_anahtari_bul(btc_hacim, bayraklar)
-    ceza = hafiza_state["rejim_agirlik"].get(rejim, {}).get("ceza", 0.0)
-    if rejim == "NORMAL" and float(ceza or 0.0) >= NORMAL_CEZA_LIMIT:
-      if etiket_degisti:
-        ogrenme_agirliklarini_guncelle()
-      sanal_ozeti_guncelle()
-      github_hafiza_kaydet()
-      return
-
-    hafiza_state["kayitlar"].append({
-        "id": len(hafiza_state["kayitlar"]) + 1,
+    kayitlar = hafiza_state["kayitlar"]
+    kayitlar.append({
+        "id": (kayitlar[-1]["id"] + 1) if kayitlar else 1,
         "sembol": sembol,
         "yon": yon,
         "fiyat": fiyat,
         "btc_hacim": btc_hacim,
         "btc_deg15": btc_veri[1] if btc_veri else None,
         "bayraklar": list(bayraklar),
-        "rejim": rejim,
+        "rejim": rejim_anahtari_bul(btc_hacim, bayraklar),
         "ts": simdi,
         "etiket_30m": None,
+        "hacim_orani": None if hacim_orani is None else round(hacim_orani, 2),
+        "rsi": None if rsi is None else round(rsi, 2),
+        "bb_genislik": None if bb_genislik is None else round(bb_genislik, 3),
+        "seans": seans_adi_tsi(simdi),
+        "sinyal_tipi": sinyal_tipi,
+        "veri_havuzu": "v2_baglam",
+        "alarm_susturuldu": bool(alarm_susturuldu),
         "stop_avi_suphesi": bool(stop_avi_suphesi),
         "stop_avi_skor": float(stop_avi_skor if stop_avi_suphesi else 0.0),
         "mfe_pct": 0.0,
@@ -827,10 +899,8 @@ def gozlem_kaydet_ve_etiketle(
         "reclaim_durum": None,
         "reclaim_ts": None,
     })
-    if len(hafiza_state["kayitlar"]) > MAX_GOZLEM_KAYIT:
-      del hafiza_state["kayitlar"][: len(hafiza_state["kayitlar"]) - MAX_GOZLEM_KAYIT]
-    if etiket_degisti:
-      ogrenme_agirliklarini_guncelle()
+    if len(kayitlar) > MAX_GOZLEM_KAYIT:
+      del kayitlar[: len(kayitlar) - MAX_GOZLEM_KAYIT]
     sanal_ozeti_guncelle()
 
   github_hafiza_kaydet()
@@ -839,7 +909,7 @@ def gozlem_kaydet_ve_etiketle(
 def ogrenme_raporu_olustur():
   with gozlem_lock:
     kayitlar = list(hafiza_state["kayitlar"])
-    agirlik = dict(hafiza_state["rejim_agirlik"])
+    agirlik = {k: dict(v) for k, v in hafiza_state["rejim_agirlik"].items()}
   etiketli = [k for k in kayitlar if k.get("etiket_30m") in ("ONAY", "FAKEOUT")]
   onay = sum(1 for k in etiketli if k["etiket_30m"] == "ONAY")
   fakeout = sum(1 for k in etiketli if k["etiket_30m"] == "FAKEOUT")
@@ -869,7 +939,7 @@ def ogrenme_raporu_olustur():
   satirlar.append("🕒 *TSİ Seans Dağılımı (Onay / Fakeout / Zaman | Av):*")
   for s_adi in ("ASYA", "AVRUPA", "ABD", "DIGER"):
     sd = seanslar[s_adi]
-    oran_av = (sd["stop_avi"] / max(1, sd["onay"] + sd["fakeout"] + sd["zaman"])) * 100.0
+    oran_av = (sd["stop_avi"] / max(1, sd["onay"] + sd["fakeout"])) * 100.0
     satirlar.append(
         f"• `{s_adi}`: `{sd['onay']}` / `{sd['fakeout']}` / `{sd['zaman']}` "
         f"| 🪤 `{sd['stop_avi']}` (`%{oran_av:.0f}`, onay `{sd['stop_avi_onay']}`)"
@@ -904,13 +974,20 @@ def bekleyenleri_temizle(chat_id):
 
 def listeye_coin_ekle(chat_id, parcalar):
   eklenenler = []
-  with liste_lock:
-    for p in parcalar:
-      sembol = sembol_duzenle(p)
+  for p in parcalar:
+    sembol = sembol_duzenle(p)
+    if not sembol.isalnum():
+      continue
+    try:
+      binance_get(f"/api/v3/ticker/price?symbol={sembol}")
+    except Exception:
+      bot.send_message(chat_id, f"⚠️ {sembol} Binance'ta doğrulanamadı.")
+      continue
+    with liste_lock:
       if sembol not in tarama_listesi:
         tarama_listesi.append(sembol)
         eklenenler.append(sembol.replace("USDT", ""))
-  bot.send_message(chat_id, f"✅ Eklendi: {', '.join(eklenenler)}" if eklenenler else "ℹ️ Zaten listede.")
+  bot.send_message(chat_id, f"✅ Eklendi: {', '.join(eklenenler)}" if eklenenler else "ℹ️ Yeni coin eklenmedi.")
 
 
 def listeden_coin_cikar(chat_id, parcalar):
@@ -936,104 +1013,129 @@ def coin_secim_butonlari():
   return markup
 
 
+def kirilim_tara(sembol, simdi, btc_veri):
+  coin_adi = sembol.replace("USDT", "")
+  fiyat, _, _, _, rsi, sma20, hacim_orani, _, bb_ust, bb_alt, bb_genislik, bb_durum, _ = veri_cek_ve_hesapla(sembol)
+  bayraklar = makro_alarm_etiketi(simdi)
+  rejim = rejim_anahtari_bul(btc_veri[0] if btc_veri else None, bayraklar)
+  with gozlem_lock:
+    ceza = hafiza_state["rejim_agirlik"].get(rejim, {}).get("ceza", 0.0)
+  susturuldu = rejim == "NORMAL" and float(ceza or 0.0) >= NORMAL_CEZA_LIMIT
+
+  with uyari_lock:
+    son_kirilma = son_kirilma_uyari.get(sembol, 0)
+    son_sikisma = son_sikisma_uyari.get(sembol, 0)
+
+  kirilma_kaydedildi = False
+  if simdi - son_kirilma > TARAMA_BEKLEME_SN:
+    yon = "YUKARI" if fiyat >= bb_ust else ("ASAGI" if fiyat <= bb_alt else None)
+    if yon and sinyal_gecerli_mi(rejim, hacim_orani, rsi, 0.0, yon):
+      stop_avi_mi, stop_avi_skor = stop_avi_suphesi_kontrol(
+          sembol, fiyat, bb_alt, sma20, hacim_orani
+      )
+      avi_aktif = bool(yon == "ASAGI" and stop_avi_mi)
+      with uyari_lock:
+        son_kirilma_uyari[sembol] = simdi
+      kirilma_kaydedildi = True
+      if gozlem_aktif:
+        gozlem_kaydet_ve_etiketle(
+            simdi, sembol, yon, fiyat, btc_veri, bayraklar,
+            stop_avi_suphesi=avi_aktif,
+            stop_avi_skor=stop_avi_skor,
+            alarm_susturuldu=susturuldu,
+            hacim_orani=hacim_orani,
+            rsi=rsi,
+            bb_genislik=bb_genislik,
+            sinyal_tipi="KIRILIM",
+        )
+      if not susturuldu:
+        btc_not = f"\n🔗 BTC: `%{btc_veri[0]:+.0f}` | 15dk `%{btc_veri[1]:+.2f}`" if (sembol != "BTCUSDT" and btc_veri) else ""
+        makro_not = f"\n🚨 Rejim: `{', '.join(bayraklar)}`" if bayraklar else ""
+        stop_avi_not = (
+            f"\n🪤 Stop Patlatma Şüphesi: EVET (skor `{stop_avi_skor:.2f}`)"
+            if avi_aktif
+            else ""
+        )
+        ikon = "🚀" if yon == "YUKARI" else "🔻"
+        alarm_gonder(
+            f"{ikon} *{yon} KIRILIM GÖZLEMİ* (`{coin_adi}`)\n"
+            f"💰 `{fiyat_formatla(fiyat)}` | Hacim `%{hacim_orani:+.0f}` | RSI `{rsi:.1f}`\n"
+            f"🧠 Rejim `{rejim}` ceza `{ceza:+.3f}`{btc_not}{makro_not}{stop_avi_not}"
+        )
+
+  if "SIKIŞMA" in bb_durum and (simdi - son_sikisma > SIKISMA_BEKLEME_SN):
+    yukari_egilim = (
+        sinyal_gecerli_mi(rejim, hacim_orani, rsi, 0.0, "YUKARI")
+        and (fiyat >= bb_ust * 0.995 or rsi >= 58)
+    )
+    if yukari_egilim:
+      with uyari_lock:
+        son_sikisma_uyari[sembol] = simdi
+      if gozlem_aktif and not kirilma_kaydedildi:
+        gozlem_kaydet_ve_etiketle(
+            simdi, sembol, "YUKARI", fiyat, btc_veri, bayraklar,
+            alarm_susturuldu=susturuldu,
+            hacim_orani=hacim_orani,
+            rsi=rsi,
+            bb_genislik=bb_genislik,
+            sinyal_tipi="SIKISMA",
+        )
+      if not susturuldu:
+        alarm_gonder(
+            f"🔥📈 *SIKIŞMA → YUKARI PATLAMA ADAYI* (`{coin_adi}`)\n"
+            f"💰 `{fiyat_formatla(fiyat)}` | Bant `%{bb_genislik:.2f}` | Hacim `%{hacim_orani:+.0f}` | RSI `{rsi:.1f}`"
+        )
+
+
 def otomatik_tarayici_dongusu():
   global son_takip_zamani
   while True:
-    simdi = time.time()
-    ninja_haber_kontrol(simdi)
+    try:
+      simdi = time.time()
+      ninja_haber_kontrol(simdi)
+      acik_gozlemleri_guncelle(simdi)
 
-    with gozlem_lock:
-      if acik_gozlemleri_guncelle(simdi):
-        ogrenme_agirliklarini_guncelle()
-        sanal_ozeti_guncelle()
+      with liste_lock:
+        aktif_liste = list(tarama_listesi)
 
-    with liste_lock:
-      aktif_liste = list(tarama_listesi)
-
-    kirilma_kontrol_et = takip_aktif and (simdi - son_takip_zamani >= takip_dakika * 60)
-    if kirilma_kontrol_et:
-      son_takip_zamani = simdi
-
-    btc_veri = None
-    if kirilma_kontrol_et and aktif_liste:
-      try:
-        _, _, _, _, _, _, btc_hacim, _, _, _, _, _, btc_deg15 = veri_cek_ve_hesapla("BTCUSDT")
-        btc_veri = (btc_hacim, btc_deg15)
-      except Exception:
-        btc_veri = None
-
-    for sembol in aktif_liste:
-      coin_adi = sembol.replace("USDT", "")
-      try:
-        anlik, deg_5, deg_15 = pump_dump_kontrol(sembol)
-        if (abs(deg_5) >= 3.0 or abs(deg_15) >= 4.0) and (simdi - son_pump_uyari.get(sembol, 0) > TARAMA_BEKLEME_SN):
-          son_pump_uyari[sembol] = simdi
-          baslik = "🚀 *PUMP!*" if deg_15 >= 0 else "💥 *DUMP!*"
-          alarm_gonder(
-              f"{baslik} `{coin_adi}` `{fiyat_formatla(anlik)}` (5dk `%{deg_5:+.2f}`, 15dk `%{deg_15:+.2f}`)"
-          )
-      except Exception as e:
-        print(f"Pump hatası ({sembol}): {e}")
-
+      kirilma_kontrol_et = takip_aktif and (simdi - son_takip_zamani >= takip_dakika * 60)
       if kirilma_kontrol_et:
+        son_takip_zamani = simdi
+
+      btc_veri = None
+      if kirilma_kontrol_et and aktif_liste:
         try:
-          fiyat, _, _, _, rsi, sma20, hacim_orani, _, bb_ust, bb_alt, bb_genislik, bb_durum, _ = veri_cek_ve_hesapla(sembol)
-          bayraklar = makro_alarm_etiketi(simdi)
-          rejim = rejim_anahtari_bul(btc_veri[0] if btc_veri else None, bayraklar)
-          ceza = hafiza_state["rejim_agirlik"].get(rejim, {}).get("ceza", 0.0)
-          normal_kilitli = (rejim == "NORMAL" and float(ceza or 0.0) >= NORMAL_CEZA_LIMIT)
-
-          if not normal_kilitli and simdi - son_kirilma_uyari.get(sembol, 0) > TARAMA_BEKLEME_SN:
-            yon = "YUKARI" if (fiyat >= bb_ust and hacim_orani >= 15) else ("ASAGI" if (fiyat <= bb_alt and hacim_orani >= 15) else None)
-            if yon and sinyal_gecerli_mi(rejim, hacim_orani, rsi, ceza, yon):
-              stop_avi_mi, stop_avi_skor = stop_avi_suphesi_kontrol(
-                  sembol, fiyat, bb_alt, sma20, hacim_orani
-              )
-              avi_aktif = bool(yon == "ASAGI" and stop_avi_mi)
-              son_kirilma_uyari[sembol] = simdi
-              if gozlem_aktif:
-                gozlem_kaydet_ve_etiketle(
-                    simdi,
-                    sembol,
-                    yon,
-                    fiyat,
-                    btc_veri,
-                    bayraklar,
-                    stop_avi_suphesi=avi_aktif,
-                    stop_avi_skor=stop_avi_skor if avi_aktif else 0.0,
-                )
-              btc_not = f"\n🔗 BTC: `%{btc_veri[0]:+.0f}` | 15dk `%{btc_veri[1]:+.2f}`" if (sembol != "BTCUSDT" and btc_veri) else ""
-              makro_not = f"\n🚨 Rejim: {', '.join(bayraklar)}" if bayraklar else ""
-              stop_avi_not = (
-                  f"\n🪤 Stop Patlatma Şüphesi: EVET (skor `{stop_avi_skor:.2f}`)"
-                  if avi_aktif
-                  else ""
-              )
-              ikon = "🚀" if yon == "YUKARI" else "🔻"
-              alarm_gonder(
-                  f"{ikon} *{yon} KIRILIM GÖZLEMİ* (`{coin_adi}`)\n"
-                  f"💰 `{fiyat_formatla(fiyat)}` | Hacim `+%{hacim_orani:.0f}` | RSI `{rsi:.1f}`\n"
-                  f"🧠 Rejim `{rejim}` ceza `{ceza:+.3f}`{btc_not}{makro_not}{stop_avi_not}"
-              )
-
-          if not normal_kilitli and "SIKIŞMA" in bb_durum and (simdi - son_sikisma_uyari.get(sembol, 0) > SIKISMA_BEKLEME_SN):
-            yukari_egilim = (
-                sinyal_gecerli_mi(rejim, hacim_orani, rsi, ceza, "YUKARI")
-                and (fiyat >= bb_ust * 0.995 or rsi >= 58)
-            )
-            if yukari_egilim:
-              son_sikisma_uyari[sembol] = simdi
-              if gozlem_aktif:
-                gozlem_kaydet_ve_etiketle(simdi, sembol, "YUKARI", fiyat, btc_veri, bayraklar)
-              alarm_gonder(
-                  f"🔥📈 *SIKIŞMA → YUKARI PATLAMA ADAYI* (`{coin_adi}`)\n"
-                  f"💰 `{fiyat_formatla(fiyat)}` | Bant `%{bb_genislik:.2f}` | Hacim `%{hacim_orani:+.0f}` | RSI `{rsi:.1f}`"
-              )
+          _, _, _, _, _, _, btc_hacim, _, _, _, _, _, btc_deg15 = veri_cek_ve_hesapla("BTCUSDT")
+          btc_veri = (btc_hacim, btc_deg15)
         except Exception as e:
-          print(f"Gözlem hatası ({sembol}): {e}")
-      time.sleep(0.5)
+          print(f"BTC verisi alınamadı: {e}")
 
-    github_hafiza_kaydet()
+      for sembol in aktif_liste:
+        coin_adi = sembol.replace("USDT", "")
+        try:
+          anlik, deg_5, deg_15 = pump_dump_kontrol(sembol)
+          with uyari_lock:
+            son_pump = son_pump_uyari.get(sembol, 0)
+          if (abs(deg_5) >= 3.0 or abs(deg_15) >= 4.0) and (simdi - son_pump > TARAMA_BEKLEME_SN):
+            with uyari_lock:
+              son_pump_uyari[sembol] = simdi
+            baslik = "🚀 *PUMP!*" if deg_15 >= 0 else "💥 *DUMP!*"
+            alarm_gonder(
+                f"{baslik} `{coin_adi}` `{fiyat_formatla(anlik)}` (5dk `%{deg_5:+.2f}`, 15dk `%{deg_15:+.2f}`)"
+            )
+        except Exception as e:
+          print(f"Pump hatası ({sembol}): {e}")
+
+        if kirilma_kontrol_et:
+          try:
+            kirilim_tara(sembol, simdi, btc_veri)
+          except Exception as e:
+            print(f"Gözlem hatası ({sembol}): {e}")
+        time.sleep(0.5)
+
+      github_hafiza_kaydet()
+    except Exception as e:
+      print(f"Tarayıcı döngü hatası: {e}")
     time.sleep(60)
 
 
@@ -1048,6 +1150,12 @@ def keepalive_dongusu():
       print(f"Keep-alive ping hatası: {e}")
 
 
+# Bu handler EN ÜSTTE kalmalı: yetkisiz herkesi burada durdurur
+@bot.message_handler(func=lambda m: m.chat.id not in IZINLI_IDLER)
+def yetkisiz_mesaj(message):
+  bot.send_message(message.chat.id, f"⛔ Yetkiniz yok. Chat ID: {message.chat.id}")
+
+
 @bot.message_handler(commands=["start", "help", "yardim"])
 def yardim_gonder(message):
   bekleyenleri_temizle(message.chat.id)
@@ -1057,7 +1165,7 @@ def yardim_gonder(message):
       "`/haber_test` | `/fed 180` | `/fed kapat`\n"
       "`/ogrenme_rapor` | `/sanal_pnl` | `/gozlem ac` | `/gozlem kapat`\n"
       "`/alarm_ac` | `/alarm_kapat` | `/takip 5` | `/takip 15`\n"
-      "`/analiz` | `/tara` | `/liste` | `/ekle` | `/cikar`",
+      "`/analiz` | `/tara` | `/liste` | `/ekle` | `/cikar` | `/risk`",
       parse_mode="Markdown",
   )
 
@@ -1217,6 +1325,8 @@ def coin_buton_islem(call):
   secim = call.data.replace("coin_", "")
   chat_id = call.message.chat.id
   bot.answer_callback_query(call.id)
+  if chat_id not in IZINLI_IDLER:
+    return
   if secim == "OZEL":
     bekleyenleri_temizle(chat_id)
     coin_bekleyenler.add(chat_id)
