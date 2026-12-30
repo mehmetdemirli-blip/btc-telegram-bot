@@ -77,6 +77,18 @@ STOP_AVI_FITIL_PCT = 0.80      # Fitil / geri dönüş eşiği (%)
 STOP_AVI_HACIM_ESIGI = 40.0    # İğne anında hacim sıçraması (%)
 RECLAIM_ESIK_PCT = 0.35        # Stop avı sonrası geri toplanma eşiği (%)
 
+# ==========================================
+# SANAL VADELİ (FUTURES) LONG/SHORT KİLİTLERİ
+# ==========================================
+FUTURES_CANLI_AKTIF = False     # Gerçek vadeli emir kesinlikle kapalı
+SANAL_FUNDING_PCT = 0.01        # 30 dk pencere için temsili fonlama payı
+ARDISIK_STOP_LIMIT = 2          # Aynı paritede soğuma başlatan ardışık STOP
+COOLDOWN_SN = 3600              # Soğuma süresi (60 dk)
+RECLAIM_YENIDEN_GIRIS_PCT = 0.50
+
+vadeli_stop_sayaci = {}         # sembol -> ardışık STOP sayısı
+vadeli_cooldown_bitis = {}      # sembol -> cooldown bitiş ts
+
 
 # ==========================================
 # ÇOKLU ALARM ALICILARI
@@ -341,6 +353,25 @@ def yonlu_sapma_pct(yon, giris, fiyat):
   return ((giris - fiyat) / giris) * 100.0
 
 
+def vadeli_cooldown_aktif_mi(sembol, simdi):
+  with uyari_lock:
+    bitis = vadeli_cooldown_bitis.get(sembol, 0.0)
+    return simdi < bitis, max(0, int((bitis - simdi) / 60))
+
+
+def vadeli_sonuc_isle(sembol, sonuc, simdi):
+  sonuc_u = str(sonuc).upper()
+  with uyari_lock:
+    if sonuc_u in ("STOP", "SL"):
+      sayac = vadeli_stop_sayaci.get(sembol, 0) + 1
+      vadeli_stop_sayaci[sembol] = sayac
+      if sayac >= ARDISIK_STOP_LIMIT:
+        vadeli_cooldown_bitis[sembol] = simdi + COOLDOWN_SN
+        vadeli_stop_sayaci[sembol] = 0
+    elif sonuc_u == "TP":
+      vadeli_stop_sayaci[sembol] = 0
+
+
 def kaydi_degerlendir(k, mumlar, simdi):
   """1 dk mumlarıyla MFE/MAE, TP/STOP, reclaim ve 30 dk etiketini işler."""
   if k.get("etiket_30m") is not None:
@@ -369,8 +400,10 @@ def kaydi_degerlendir(k, mumlar, simdi):
     if "sanal_sonuc" not in k and aleyhte is not None and lehte is not None:
       if aleyhte <= -SANAL_SL_PCT:
         sanal_pozisyon_kapat(k, "STOP", -SANAL_SL_PCT)
+        vadeli_sonuc_isle(k.get("sembol", ""), "STOP", time.time())
       elif lehte >= SANAL_TP_PCT:
         sanal_pozisyon_kapat(k, "TP", SANAL_TP_PCT)
+        vadeli_sonuc_isle(k.get("sembol", ""), "TP", time.time())
 
     if k.get("stop_avi_suphesi") and k.get("reclaim_durum") is None:
       donus_pct = ((kapanis - giris) / giris) * 100.0
@@ -378,6 +411,8 @@ def kaydi_degerlendir(k, mumlar, simdi):
         k["reclaim_pct"] = round(donus_pct, 3)
         k["reclaim_ts"] = m[0] / 1000.0
         k["reclaim_durum"] = "GERI_TOPLANDI"
+        if donus_pct >= RECLAIM_YENIDEN_GIRIS_PCT:
+          k["reclaim_yeniden_giris_adayi"] = True
 
   k["mfe_pct"] = round(mfe, 3)
   k["mae_pct"] = round(mae, 3)
@@ -451,7 +486,10 @@ def ogrenme_agirliklarini_guncelle():
 
 def sanal_pozisyon_kapat(kayit, sonuc, ham_pct):
   kayit["sanal_sonuc"] = sonuc
-  kayit["sanal_pnl_pct"] = round(ham_pct - SANAL_KOMISYON_PCT, 3)
+  kayit["piyasa"] = "FUTURES_SANAL"
+  kayit["sanal_pnl_pct"] = round(
+      ham_pct - SANAL_KOMISYON_PCT - SANAL_FUNDING_PCT, 3
+  )
   kayit["sanal_cikis_ts"] = time.time()
 
 
@@ -501,12 +539,23 @@ def sanal_pnl_raporu():
     tp = sum(1 for k in grup if k.get("sanal_sonuc") == "TP")
     stop = sum(1 for k in grup if k.get("sanal_sonuc") == "STOP")
     ayrim += f"\n• {ad}: `{len(grup)}` işlem | TP `{tp}` / STOP `{stop}` | PnL `%{pnl:+.3f}`"
+  for etiket, yon_set in (
+      ("Long (YUKARI)", {"YUKARI", "LONG"}),
+      ("Short (ASAGI)", {"ASAGI", "SHORT"}),
+  ):
+    grup = [k for k in kapanan if str(k.get("yon", "")).upper() in yon_set]
+    pnl = sum(float(k["sanal_pnl_pct"]) for k in grup)
+    tp = sum(1 for k in grup if k.get("sanal_sonuc") == "TP")
+    stop = sum(1 for k in grup if k.get("sanal_sonuc") == "STOP")
+    ayrim += f"\n• {etiket}: `{len(grup)}` | TP `{tp}` / STOP `{stop}` | PnL `%{pnl:+.3f}`"
+  canli_durum = "AÇIK" if (FUTURES_CANLI_AKTIF and not DEMO_ASKIDA) else "ASKIDA"
   return (
-      "🧪 *DEMİRLEE SANAL LONG/SHORT RAPORU (KOMİSYON DAHİL)*\n"
+      "🧪 *DEMİRLEE SANAL LONG/SHORT RAPORU (KOMİSYON+FONLAMA)*\n"
       "━━━━━━━━━━━━━━━━━━\n"
+      f"• Mod: `FUTURES_SANAL` | Canlı Emir: `{canli_durum}`\n"
       f"• Toplam Gözlem: `{kayit_sayisi}` | Kapanan Simülasyon: `{s.get('islem', 0)}`\n"
       f"• TP: `{s.get('tp', 0)}` | STOP: `{s.get('stop', 0)}` | ZAMAN: `{s.get('zaman', 0)}`\n"
-      f"• Net Sanal PnL: `%{s.get('net_pnl_pct', 0.0):+.3f}` (Komisyon: `%{SANAL_KOMISYON_PCT:.2f}`)\n"
+      f"• Net Sanal PnL: `%{s.get('net_pnl_pct', 0.0):+.3f}` (Komisyon: `%{SANAL_KOMISYON_PCT:.2f}`, Fonlama: `%{SANAL_FUNDING_PCT:.2f}`)\n"
       f"• TP/STOP PnL: `%{s.get('tp_stop_pnl_pct', 0.0):+.3f}`\n"
       f"• Zaman Çıkışı PnL: `%{s.get('zaman_pnl_pct', 0.0):+.3f}` (Ort: `%{s.get('zaman_ort_pct', 0.0):+.3f}`)"
       + ayrim
@@ -877,6 +926,7 @@ def gozlem_kaydet_ve_etiketle(
         "id": (kayitlar[-1]["id"] + 1) if kayitlar else 1,
         "sembol": sembol,
         "yon": yon,
+        "piyasa": "FUTURES_SANAL",
         "fiyat": fiyat,
         "btc_hacim": btc_hacim,
         "btc_deg15": btc_veri[1] if btc_veri else None,
@@ -898,6 +948,7 @@ def gozlem_kaydet_ve_etiketle(
         "reclaim_pct": None,
         "reclaim_durum": None,
         "reclaim_ts": None,
+        "reclaim_yeniden_giris_adayi": False,
     })
     if len(kayitlar) > MAX_GOZLEM_KAYIT:
       del kayitlar[: len(kayitlar) - MAX_GOZLEM_KAYIT]
@@ -1029,7 +1080,8 @@ def kirilim_tara(sembol, simdi, btc_veri):
   kirilma_kaydedildi = False
   if simdi - son_kirilma > TARAMA_BEKLEME_SN:
     yon = "YUKARI" if fiyat >= bb_ust else ("ASAGI" if fiyat <= bb_alt else None)
-    if yon and sinyal_gecerli_mi(rejim, hacim_orani, rsi, 0.0, yon):
+    cooldown_var, _ = vadeli_cooldown_aktif_mi(sembol, simdi)
+    if yon and not cooldown_var and sinyal_gecerli_mi(rejim, hacim_orani, rsi, 0.0, yon):
       stop_avi_mi, stop_avi_skor = stop_avi_suphesi_kontrol(
           sembol, fiyat, bb_alt, sma20, hacim_orani
       )
@@ -1064,8 +1116,10 @@ def kirilim_tara(sembol, simdi, btc_veri):
         )
 
   if "SIKIŞMA" in bb_durum and (simdi - son_sikisma > SIKISMA_BEKLEME_SN):
+    cooldown_var, _ = vadeli_cooldown_aktif_mi(sembol, simdi)
     yukari_egilim = (
-        sinyal_gecerli_mi(rejim, hacim_orani, rsi, 0.0, "YUKARI")
+        not cooldown_var
+        and sinyal_gecerli_mi(rejim, hacim_orani, rsi, 0.0, "YUKARI")
         and (fiyat >= bb_ust * 0.995 or rsi >= 58)
     )
     if yukari_egilim:
