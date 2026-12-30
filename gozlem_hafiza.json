@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798639810.2892895,
+  "guncelleme_ts": 1798640730.104417,
   "kayitlar": [
     {
       "id": 1,
@@ -791,6 +791,44 @@
       "sanal_sonuc": "ZAMAN",
       "sanal_pnl_pct": -0.485,
       "sanal_cikis_ts": 1798631651.574294
+    },
+    {
+      "id": 53,
+      "sembol": "ETHUSDT",
+      "yon": "YUKARI",
+      "fiyat": 1595.3,
+      "btc_hacim": -24.651389434459226,
+      "btc_deg15": 0.3994712218318597,
+      "bayraklar": [],
+      "rejim": "BTC_ZAYIF",
+      "ts": 1798640194.4822218,
+      "etiket_30m": null,
+      "stop_avi_suphesi": false,
+      "stop_avi_skor": 0.0,
+      "mfe_pct": 0.07,
+      "mae_pct": -0.268,
+      "reclaim_pct": null,
+      "reclaim_durum": null,
+      "reclaim_ts": null
+    },
+    {
+      "id": 54,
+      "sembol": "ETHUSDT",
+      "yon": "YUKARI",
+      "fiyat": 1595.3,
+      "btc_hacim": -24.651389434459226,
+      "btc_deg15": 0.3994712218318597,
+      "bayraklar": [],
+      "rejim": "BTC_ZAYIF",
+      "ts": 1798640194.4822218,
+      "etiket_30m": null,
+      "stop_avi_suphesi": false,
+      "stop_avi_skor": 0.0,
+      "mfe_pct": 0.07,
+      "mae_pct": -0.268,
+      "reclaim_pct": null,
+      "reclaim_durum": null,
+      "reclaim_ts": null
     }
   ],
   "gorulen_idler": [
@@ -854,12 +892,12 @@
   "uyari_zamanlari": {
     "pump": {},
     "kirilma": {
-      "ETHUSDT": 1798629800.8787878,
+      "ETHUSDT": 1798640194.4822218,
       "SOLUSDT": 1798607757.7797208,
       "BTCUSDT": 1798557949.91866
     },
     "sikisma": {
-      "ETHUSDT": 1798629800.8787878,
+      "ETHUSDT": 1798640194.4822218,
       "BTCUSDT": 1798556328.2433538,
       "SOLUSDT": 1798598010.3698816
     }
