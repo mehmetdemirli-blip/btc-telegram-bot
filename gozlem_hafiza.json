@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798666435.0871656,
+  "guncelleme_ts": 1798667395.5950098,
   "kayitlar": [
     {
       "id": 1,
@@ -888,6 +888,36 @@
       "sanal_sonuc": "ZAMAN",
       "sanal_pnl_pct": -0.579,
       "sanal_cikis_ts": 1798656385.5932717
+    },
+    {
+      "id": 57,
+      "sembol": "BTCUSDT",
+      "yon": "YUKARI",
+      "piyasa": "FUTURES_SANAL",
+      "fiyat": 49075.91,
+      "btc_hacim": 95.17963261298326,
+      "btc_deg15": 0.6353295711848617,
+      "bayraklar": [
+        "FED_PENCERESI (12dk)"
+      ],
+      "rejim": "FED_PENCERESI",
+      "ts": 1798667392.3888035,
+      "etiket_30m": null,
+      "hacim_orani": 95.18,
+      "rsi": 78.25,
+      "bb_genislik": 1.573,
+      "seans": "DIGER",
+      "sinyal_tipi": "KIRILIM",
+      "veri_havuzu": "v2_baglam",
+      "alarm_susturuldu": false,
+      "stop_avi_suphesi": false,
+      "stop_avi_skor": 0.0,
+      "mfe_pct": 0.0,
+      "mae_pct": 0.0,
+      "reclaim_pct": null,
+      "reclaim_durum": null,
+      "reclaim_ts": null,
+      "reclaim_yeniden_giris_adayi": false
     }
   ],
   "gorulen_idler": [
@@ -956,7 +986,7 @@
     "kirilma": {
       "ETHUSDT": 1798640194.4822218,
       "SOLUSDT": 1798647026.8062034,
-      "BTCUSDT": 1798654503.2972577
+      "BTCUSDT": 1798667392.3888035
     },
     "sikisma": {
       "ETHUSDT": 1798640194.4822218,
