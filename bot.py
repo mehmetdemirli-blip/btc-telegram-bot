@@ -1,9 +1,11 @@
 import base64
-from datetime import datetime
+from collections import Counter
+from datetime import datetime, timezone
 from html import unescape
 import json
 import math
 import os
+from pathlib import Path
 import re
 import threading
 import time
@@ -46,6 +48,7 @@ gozlem_lock = threading.Lock()
 alarm_lock = threading.Lock()
 uyari_lock = threading.Lock()
 haber_lock = threading.Lock()
+karakutu_lock = threading.Lock()
 
 tarama_listesi = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
 son_pump_uyari = {}
@@ -89,6 +92,15 @@ RECLAIM_YENIDEN_GIRIS_PCT = 0.50
 vadeli_stop_sayaci = {}         # sembol -> ardışık STOP sayısı
 vadeli_cooldown_bitis = {}      # sembol -> cooldown bitiş ts
 
+# ==========================================
+# KARA KUTU (POST-MORTEM) & BTC GÖLGE DOSYALARI
+# ==========================================
+KARAKUTU_DOSYASI = Path("stop_karakutu_v2.json")
+BTC_SIKISMA_LOG_DOSYASI = Path("btc_sikisma_golge.json")
+CEZA_DOSYASI = Path("hata_ceza_hafiza.json")
+YEDEK_ESIK_ALT = 280
+YEDEK_ESIK_UST = 299
+
 
 # ==========================================
 # ÇOKLU ALARM ALICILARI
@@ -105,7 +117,6 @@ def _alarm_idler_yukle():
 
 
 ALARM_CHAT_IDLER = _alarm_idler_yukle()
-# Komut kullanabilenler (yalnızca ortam değişkeni + sen)
 IZINLI_IDLER = frozenset(ALARM_CHAT_IDLER)
 
 
@@ -170,7 +181,6 @@ MAKRO_KELIMELER = (
 # ==========================================
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "").strip()
 GITHUB_REPO = os.environ.get("GITHUB_REPO", "").strip()
-# v2: eski (hatalı) istatistikler karışmasın diye yeni dosya
 GITHUB_LOG_PATH = os.environ.get("GITHUB_LOG_PATH", "gozlem_hafiza_v2.json").strip()
 
 SELF_PING_URL = os.environ.get(
@@ -206,11 +216,151 @@ hafiza_state = {
     "son_kayit_ts": 0.0,
 }
 
-# Piyasa verisi için Binance Global adresleri (Binance US kaldırıldı)
 BINANCE_ENDPOINTS = [
     "https://data-api.binance.vision",
     "https://api.binance.com",
 ]
+
+
+# ==========================================
+# YEREL JSON YARDIMCILARI (KARA KUTU & GÖLGE)
+# ==========================================
+def _yerel_json_yukle(dosya: Path, varsayilan):
+  if not dosya.exists():
+    return varsayilan
+  try:
+    return json.loads(dosya.read_text(encoding="utf-8"))
+  except Exception:
+    return varsayilan
+
+
+def _yerel_json_kaydet(dosya: Path, veri) -> None:
+  try:
+    dosya.write_text(
+        json.dumps(veri, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+  except Exception as e:
+    print(f"Yerel JSON yazma hatası ({dosya}): {e}")
+
+
+def _hata_anahtari(sembol: str, yon: str, seans: str, dusuk_hacim: bool) -> str:
+  return f"{sembol.upper()}|{yon.upper()}|{seans}|low_vol={int(dusuk_hacim)}"
+
+
+def stop_karakutu_kaydet(kayit_dict, net_pnl_pct):
+  with karakutu_lock:
+    sembol = str(kayit_dict.get("sembol", "")).upper()
+    yon = str(kayit_dict.get("yon", "")).upper()
+    seans = str(kayit_dict.get("seans") or seans_adi_tsi(kayit_dict.get("ts")))
+    hacim = kayit_dict.get("hacim_orani")
+    dusuk_hacim = isinstance(hacim, (int, float)) and hacim < 1.2
+
+    mfe = float(kayit_dict.get("mfe_pct") or 0.0)
+    ters_yon_donusu = bool(mfe >= 0.80)
+
+    kayit = {
+        "zaman_utc": datetime.now(timezone.utc).isoformat(),
+        "sembol": sembol,
+        "yon": yon,
+        "rejim": kayit_dict.get("rejim", "NORMAL"),
+        "seans": seans,
+        "pnl_net_pct": round(float(net_pnl_pct), 3),
+        "hacim_orani": hacim,
+        "rsi": kayit_dict.get("rsi"),
+        "bb_genislik": kayit_dict.get("bb_genislik"),
+        "mfe_pct": mfe,
+        "mae_pct": kayit_dict.get("mae_pct"),
+        "alarm_susturuldu": bool(kayit_dict.get("alarm_susturuldu")),
+        "ters_yon_donusu": ters_yon_donusu,
+    }
+    gecmis = _yerel_json_yukle(KARAKUTU_DOSYASI, [])
+    gecmis.append(kayit)
+    _yerel_json_kaydet(KARAKUTU_DOSYASI, gecmis[-500:])
+
+    cezalar = _yerel_json_yukle(CEZA_DOSYASI, {})
+    anahtar = _hata_anahtari(sembol, yon, seans, dusuk_hacim)
+    cezalar[anahtar] = min(10, int(cezalar.get(anahtar, 0)) + 1)
+    _yerel_json_kaydet(CEZA_DOSYASI, cezalar)
+
+
+def kombinasyon_ceza_puani(sembol, yon, seans, hacim_orani):
+  with karakutu_lock:
+    cezalar = _yerel_json_yukle(CEZA_DOSYASI, {})
+  dusuk_hacim = isinstance(hacim_orani, (int, float)) and hacim_orani < 1.2
+  anahtar = _hata_anahtari(str(sembol), str(yon), str(seans), dusuk_hacim)
+  return int(cezalar.get(anahtar, 0)) * 0.05
+
+
+def btc_sikisma_golge_kontrol(
+    sembol, fiyat, degisim_24s_pct, hacim_orani, bb_genislik, kapanislar, simdi, susturulmus_mu=False
+):
+  if sembol.upper() != "BTCUSDT" or len(kapanislar) < 25:
+    return
+  ma7 = sum(kapanislar[-7:]) / 7.0
+  ma25 = sum(kapanislar[-25:]) / 25.0
+  trend_yukari = ma7 > ma25
+  if not (degisim_24s_pct >= 4.0 and hacim_orani >= 50.0 and bb_genislik <= 8.0 and trend_yukari):
+    return
+
+  with uyari_lock:
+    son_golge = son_sikisma_uyari.get("BTCUSDT_GOLGE", 0.0)
+    if simdi - son_golge < SIKISMA_BEKLEME_SN:
+      return
+    son_sikisma_uyari["BTCUSDT_GOLGE"] = simdi
+
+  kayit = {
+      "zaman_utc": datetime.now(timezone.utc).isoformat(),
+      "sembol": "BTCUSDT",
+      "fiyat": fiyat,
+      "degisim_24s_pct": round(float(degisim_24s_pct), 2),
+      "hacim_orani": round(float(hacim_orani), 2),
+      "bb_genislik": round(float(bb_genislik), 3),
+      "ma7": round(ma7, 2),
+      "ma25": round(ma25, 2),
+      "susturulmus_mu": bool(susturulmus_mu),
+  }
+  with karakutu_lock:
+    gecmis = _yerel_json_yukle(BTC_SIKISMA_LOG_DOSYASI, [])
+    gecmis.append(kayit)
+    _yerel_json_kaydet(BTC_SIKISMA_LOG_DOSYASI, gecmis[-500:])
+
+
+def hata_ozeti_raporu(son_n=50):
+  with karakutu_lock:
+    gecmis = _yerel_json_yukle(KARAKUTU_DOSYASI, [])[-son_n:]
+    cezalar = _yerel_json_yukle(CEZA_DOSYASI, {})
+    golgeler = _yerel_json_yukle(BTC_SIKISMA_LOG_DOSYASI, [])
+
+  if not gecmis:
+    return (
+        "🖤 *STOP KARA KUTU ÖZETİ*\n"
+        "• Henüz kayıtlı `STOP` yok.\n"
+        f"• BTC Gölge Kırılım Logu: `{len(golgeler)}` kayıt"
+    )
+
+  yon_say = Counter(x.get("yon", "?") for x in gecmis)
+  seans_say = Counter(x.get("seans", "?") for x in gecmis)
+  donus_say = sum(1 for x in gecmis if x.get("ters_yon_donusu"))
+  hacimler = [
+      float(x["hacim_orani"])
+      for x in gecmis
+      if isinstance(x.get("hacim_orani"), (int, float))
+  ]
+  ort_hacim = f"%{sum(hacimler)/len(hacimler):+.1f}" if hacimler else "-"
+  en_yuksek = sorted(cezalar.items(), key=lambda kv: kv[1], reverse=True)[:3]
+  ceza_satir = "\n".join(f"  - `{k}`: `{v}`" for k, v in en_yuksek) if en_yuksek else "  - yok"
+
+  return (
+      f"🖤 *STOP KARA KUTU ÖZETİ (Son {len(gecmis)})*\n"
+      "━━━━━━━━━━━━━━━━━━\n"
+      f"• Yön: `{dict(yon_say)}`\n"
+      f"• Seans: `{dict(seans_say)}`\n"
+      f"• Ort. Hacim Oranı: `{ort_hacim}`\n"
+      f"• Stop Sonrası Ters Dönüş: `{donus_say}`\n"
+      f"• BTC Gölge Kırılım Logu: `{len(golgeler)}` kayıt\n"
+      f"• Tekrarlayan Hata Sayaçları:\n{ceza_satir}"
+  )
 
 
 @app.route("/")
@@ -485,12 +635,13 @@ def ogrenme_agirliklarini_guncelle():
 
 
 def sanal_pozisyon_kapat(kayit, sonuc, ham_pct):
+  net_pnl = round(ham_pct - SANAL_KOMISYON_PCT - SANAL_FUNDING_PCT, 3)
   kayit["sanal_sonuc"] = sonuc
   kayit["piyasa"] = "FUTURES_SANAL"
-  kayit["sanal_pnl_pct"] = round(
-      ham_pct - SANAL_KOMISYON_PCT - SANAL_FUNDING_PCT, 3
-  )
+  kayit["sanal_pnl_pct"] = net_pnl
   kayit["sanal_cikis_ts"] = time.time()
+  if str(sonuc).upper() in ("STOP", "SL"):
+    stop_karakutu_kaydet(kayit, net_pnl)
 
 
 def sanal_ozeti_guncelle():
@@ -549,6 +700,11 @@ def sanal_pnl_raporu():
     stop = sum(1 for k in grup if k.get("sanal_sonuc") == "STOP")
     ayrim += f"\n• {etiket}: `{len(grup)}` | TP `{tp}` / STOP `{stop}` | PnL `%{pnl:+.3f}`"
   canli_durum = "AÇIK" if (FUTURES_CANLI_AKTIF and not DEMO_ASKIDA) else "ASKIDA"
+  yedek_not = (
+      "\n⚠️ *280-299 Bandı:* `gozlem_hafiza_v2.json` ve kara kutu yedeğini al!"
+      if YEDEK_ESIK_ALT <= kayit_sayisi <= YEDEK_ESIK_UST
+      else ""
+  )
   return (
       "🧪 *DEMİRLEE SANAL LONG/SHORT RAPORU (KOMİSYON+FONLAMA)*\n"
       "━━━━━━━━━━━━━━━━━━\n"
@@ -559,6 +715,7 @@ def sanal_pnl_raporu():
       f"• TP/STOP PnL: `%{s.get('tp_stop_pnl_pct', 0.0):+.3f}`\n"
       f"• Zaman Çıkışı PnL: `%{s.get('zaman_pnl_pct', 0.0):+.3f}` (Ort: `%{s.get('zaman_ort_pct', 0.0):+.3f}`)"
       + ayrim
+      + yedek_not
   )
 
 
@@ -796,7 +953,7 @@ def veri_cek_ve_hesapla(sembol="BTCUSDT"):
   klines, _ = binance_get(f"/api/v3/klines?symbol={sembol}&interval=15m&limit=61")
   if not klines or len(klines) < 22:
     raise ValueError(f"{sembol} için yetersiz 15m mum verisi")
-  klines = klines[:-1]  # Henüz kapanmamış mumu at
+  klines = klines[:-1]
   kapanislar = [float(k[4]) for k in klines]
   hacimler = [float(k[5]) for k in klines]
 
@@ -817,7 +974,7 @@ def veri_cek_ve_hesapla(sembol="BTCUSDT"):
 
   return (
       fiyat, degisim, yuksek, dusuk, rsi, sma20, hacim_orani,
-      "Binance Global", bb_ust, bb_alt, bb_genislik, bb_durum, degisim_15dk,
+      "Binance Global", bb_ust, bb_alt, bb_genislik, bb_durum, degisim_15dk, kapanislar,
   )
 
 
@@ -881,12 +1038,12 @@ def akilli_yorum_olustur(sembol, fiyat, yuksek, rsi, sma20, hacim_orani, bb_ust,
 
 def coin_analiz_getir(sembol="BTCUSDT"):
   try:
-    fiyat, degisim, yuksek, dusuk, rsi, sma20, hacim_orani, borsa_adi, bb_ust, bb_alt, bb_genislik, bb_durum, _ = veri_cek_ve_hesapla(sembol)
+    fiyat, degisim, yuksek, dusuk, rsi, sma20, hacim_orani, borsa_adi, bb_ust, bb_alt, bb_genislik, bb_durum, _, _ = veri_cek_ve_hesapla(sembol)
     coin_adi = sembol.replace("USDT", "")
     btc_veri = None
     if sembol != "BTCUSDT":
       try:
-        _, _, _, _, _, _, btc_hacim, _, _, _, _, _, btc_deg15 = veri_cek_ve_hesapla("BTCUSDT")
+        _, _, _, _, _, _, btc_hacim, _, _, _, _, _, btc_deg15, _ = veri_cek_ve_hesapla("BTCUSDT")
         btc_veri = (btc_hacim, btc_deg15)
       except Exception:
         btc_veri = None
@@ -1066,12 +1223,24 @@ def coin_secim_butonlari():
 
 def kirilim_tara(sembol, simdi, btc_veri):
   coin_adi = sembol.replace("USDT", "")
-  fiyat, _, _, _, rsi, sma20, hacim_orani, _, bb_ust, bb_alt, bb_genislik, bb_durum, _ = veri_cek_ve_hesapla(sembol)
+  fiyat, degisim_24s, _, _, rsi, sma20, hacim_orani, _, bb_ust, bb_alt, bb_genislik, bb_durum, _, kapanislar = veri_cek_ve_hesapla(sembol)
   bayraklar = makro_alarm_etiketi(simdi)
   rejim = rejim_anahtari_bul(btc_veri[0] if btc_veri else None, bayraklar)
   with gozlem_lock:
-    ceza = hafiza_state["rejim_agirlik"].get(rejim, {}).get("ceza", 0.0)
-  susturuldu = rejim == "NORMAL" and float(ceza or 0.0) >= NORMAL_CEZA_LIMIT
+    rejim_ceza = hafiza_state["rejim_agirlik"].get(rejim, {}).get("ceza", 0.0)
+  susturuldu = rejim == "NORMAL" and float(rejim_ceza or 0.0) >= NORMAL_CEZA_LIMIT
+
+  if sembol == "BTCUSDT":
+    btc_sikisma_golge_kontrol(
+        sembol=sembol,
+        fiyat=fiyat,
+        degisim_24s_pct=degisim_24s,
+        hacim_orani=hacim_orani,
+        bb_genislik=bb_genislik,
+        kapanislar=kapanislar,
+        simdi=simdi,
+        susturulmus_mu=susturuldu,
+    )
 
   with uyari_lock:
     son_kirilma = son_kirilma_uyari.get(sembol, 0)
@@ -1081,7 +1250,9 @@ def kirilim_tara(sembol, simdi, btc_veri):
   if simdi - son_kirilma > TARAMA_BEKLEME_SN:
     yon = "YUKARI" if fiyat >= bb_ust else ("ASAGI" if fiyat <= bb_alt else None)
     cooldown_var, _ = vadeli_cooldown_aktif_mi(sembol, simdi)
-    if yon and not cooldown_var and sinyal_gecerli_mi(rejim, hacim_orani, rsi, 0.0, yon):
+    seans = seans_adi_tsi(simdi)
+    hata_cezasi = kombinasyon_ceza_puani(sembol, yon or "YUKARI", seans, hacim_orani)
+    if yon and not cooldown_var and sinyal_gecerli_mi(rejim, hacim_orani, rsi, hata_cezasi, yon):
       stop_avi_mi, stop_avi_skor = stop_avi_suphesi_kontrol(
           sembol, fiyat, bb_alt, sma20, hacim_orani
       )
@@ -1112,14 +1283,16 @@ def kirilim_tara(sembol, simdi, btc_veri):
         alarm_gonder(
             f"{ikon} *{yon} KIRILIM GÖZLEMİ* (`{coin_adi}`)\n"
             f"💰 `{fiyat_formatla(fiyat)}` | Hacim `%{hacim_orani:+.0f}` | RSI `{rsi:.1f}`\n"
-            f"🧠 Rejim `{rejim}` ceza `{ceza:+.3f}`{btc_not}{makro_not}{stop_avi_not}"
+            f"🧠 Rejim `{rejim}` ceza `{rejim_ceza:+.3f}` | Hata ceza `{hata_cezasi:.2f}`{btc_not}{makro_not}{stop_avi_not}"
         )
 
   if "SIKIŞMA" in bb_durum and (simdi - son_sikisma > SIKISMA_BEKLEME_SN):
     cooldown_var, _ = vadeli_cooldown_aktif_mi(sembol, simdi)
+    seans = seans_adi_tsi(simdi)
+    hata_cezasi = kombinasyon_ceza_puani(sembol, "YUKARI", seans, hacim_orani)
     yukari_egilim = (
         not cooldown_var
-        and sinyal_gecerli_mi(rejim, hacim_orani, rsi, 0.0, "YUKARI")
+        and sinyal_gecerli_mi(rejim, hacim_orani, rsi, hata_cezasi, "YUKARI")
         and (fiyat >= bb_ust * 0.995 or rsi >= 58)
     )
     if yukari_egilim:
@@ -1159,7 +1332,7 @@ def otomatik_tarayici_dongusu():
       btc_veri = None
       if kirilma_kontrol_et and aktif_liste:
         try:
-          _, _, _, _, _, _, btc_hacim, _, _, _, _, _, btc_deg15 = veri_cek_ve_hesapla("BTCUSDT")
+          _, _, _, _, _, _, btc_hacim, _, _, _, _, _, btc_deg15, _ = veri_cek_ve_hesapla("BTCUSDT")
           btc_veri = (btc_hacim, btc_deg15)
         except Exception as e:
           print(f"BTC verisi alınamadı: {e}")
@@ -1204,7 +1377,6 @@ def keepalive_dongusu():
       print(f"Keep-alive ping hatası: {e}")
 
 
-# Bu handler EN ÜSTTE kalmalı: yetkisiz herkesi burada durdurur
 @bot.message_handler(func=lambda m: m.chat.id not in IZINLI_IDLER)
 def yetkisiz_mesaj(message):
   bot.send_message(message.chat.id, f"⛔ Yetkiniz yok. Chat ID: {message.chat.id}")
@@ -1217,11 +1389,17 @@ def yardim_gonder(message):
       message.chat.id,
       "🔭 *DEMİRLEE GÖZLEM + ÖĞRENEN BOT (DEMO ASKIDA)*\n"
       "`/haber_test` | `/fed 180` | `/fed kapat`\n"
-      "`/ogrenme_rapor` | `/sanal_pnl` | `/gozlem ac` | `/gozlem kapat`\n"
+      "`/ogrenme_rapor` | `/sanal_pnl` | `/hata_ozeti` | `/gozlem ac` | `/gozlem kapat`\n"
       "`/alarm_ac` | `/alarm_kapat` | `/takip 5` | `/takip 15`\n"
       "`/analiz` | `/tara` | `/liste` | `/ekle` | `/cikar` | `/risk`",
       parse_mode="Markdown",
   )
+
+
+@bot.message_handler(commands=["hata_ozeti"])
+def hata_ozeti_komut(message):
+  bekleyenleri_temizle(message.chat.id)
+  bot.send_message(message.chat.id, hata_ozeti_raporu(), parse_mode="Markdown")
 
 
 @bot.message_handler(commands=["sanal_pnl"])
@@ -1407,7 +1585,7 @@ def genel_cevap(message):
     coin_bekleyenler.discard(chat_id)
     bot.send_message(chat_id, coin_analiz_getir(sembol_duzenle(metin.split()[0])), parse_mode="Markdown")
     return
-  bot.send_message(chat_id, "Rapor: `/ogrenme_rapor` | PnL: `/sanal_pnl` | Analiz: `/analiz`", parse_mode="Markdown")
+  bot.send_message(chat_id, "Rapor: `/ogrenme_rapor` | PnL: `/sanal_pnl` | Hata: `/hata_ozeti`", parse_mode="Markdown")
 
 
 def botu_calistir():
