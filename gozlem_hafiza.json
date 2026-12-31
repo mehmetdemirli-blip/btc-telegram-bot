@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798709644.9926214,
+  "guncelleme_ts": 1798710563.1908562,
   "kayitlar": [
     {
       "id": 1,
@@ -1166,8 +1166,38 @@
       "alarm_susturuldu": false,
       "stop_avi_suphesi": true,
       "stop_avi_skor": 0.736,
+      "mfe_pct": 0.023,
+      "mae_pct": -0.259,
+      "reclaim_pct": null,
+      "reclaim_durum": null,
+      "reclaim_ts": null,
+      "reclaim_yeniden_giris_adayi": false
+    },
+    {
+      "id": 66,
+      "sembol": "ETHUSDT",
+      "yon": "ASAGI",
+      "piyasa": "FUTURES_SANAL",
+      "fiyat": 1632.35,
+      "btc_hacim": 73.46237963634603,
+      "btc_deg15": -0.7005717899231545,
+      "bayraklar": [
+        "FED_PENCERESI (58dk)"
+      ],
+      "rejim": "FED_PENCERESI",
+      "ts": 1798709642.1933656,
+      "etiket_30m": null,
+      "hacim_orani": 101.03,
+      "rsi": 28.33,
+      "bb_genislik": 1.436,
+      "seans": "AVRUPA",
+      "sinyal_tipi": "KIRILIM",
+      "veri_havuzu": "v2_baglam",
+      "alarm_susturuldu": false,
+      "stop_avi_suphesi": true,
+      "stop_avi_skor": 1.0,
       "mfe_pct": 0.0,
-      "mae_pct": 0.0,
+      "mae_pct": -0.224,
       "reclaim_pct": null,
       "reclaim_durum": null,
       "reclaim_ts": null,
@@ -1240,7 +1270,7 @@
   "uyari_zamanlari": {
     "pump": {},
     "kirilma": {
-      "ETHUSDT": 1798679030.693658,
+      "ETHUSDT": 1798709642.1933656,
       "SOLUSDT": 1798704475.2901359,
       "BTCUSDT": 1798709642.1933656
     },
