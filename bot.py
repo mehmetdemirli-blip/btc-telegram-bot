@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from flask import Flask
 import requests
 import telebot
-from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup
+from telebot.types import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup
 
 TOKEN = os.environ.get("TOKEN", "").strip()
 if not TOKEN:
@@ -99,7 +99,6 @@ def _alarm_idler_yukle():
 
 
 ALARM_CHAT_IDLER = _alarm_idler_yukle()
-# Komut kullanabilenler (yalnızca ortam değişkeni + sen)
 IZINLI_IDLER = frozenset(ALARM_CHAT_IDLER)
 
 
@@ -116,6 +115,30 @@ def alarm_gonder(metin, parse_mode="Markdown"):
 def md_temizle(metin):
   """Dış kaynaklı metindeki Markdown karakterlerini temizler."""
   return re.sub(r"[_*`\[]", " ", metin)
+
+
+def telegram_komut_menusunu_guncelle():
+  """BotFather komut listesini kodla senkronize eder."""
+  komutlar = [
+      BotCommand("analiz", "Coin analiz ve buton menusu"),
+      BotCommand("tara", "Anlik 5dk/15dk tarama"),
+      BotCommand("ogrenme_rapor", "Ogrenme ve hafiza raporu"),
+      BotCommand("sanal_pnl", "Sanal Long/Short PnL raporu"),
+      BotCommand("liste", "Takip listesini goster"),
+      BotCommand("ekle", "Listeye coin ekle"),
+      BotCommand("cikar", "Listeden coin cikar"),
+      BotCommand("takip", "5 veya 15 dk takip ayari"),
+      BotCommand("gozlem", "Gozlemi ac veya kapat"),
+      BotCommand("alarm_ac", "Otomatik alarmlari ac"),
+      BotCommand("alarm_kapat", "Otomatik alarmlari kapat"),
+      BotCommand("fed", "FED penceresi ac veya kapat"),
+      BotCommand("haber_test", "Son Ninja News haberi"),
+      BotCommand("risk", "Pozisyon ve risk hesapla"),
+  ]
+  try:
+    bot.set_my_commands(komutlar)
+  except Exception as e:
+    print(f"Telegram komut menüsü güncellenemedi: {e}")
 
 
 # ==========================================
@@ -164,7 +187,6 @@ MAKRO_KELIMELER = (
 # ==========================================
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "").strip()
 GITHUB_REPO = os.environ.get("GITHUB_REPO", "").strip()
-# v2: eski (hatalı) istatistikler karışmasın diye yeni dosya
 GITHUB_LOG_PATH = os.environ.get("GITHUB_LOG_PATH", "gozlem_hafiza_v2.json").strip()
 
 SELF_PING_URL = os.environ.get(
@@ -200,7 +222,6 @@ hafiza_state = {
     "son_kayit_ts": 0.0,
 }
 
-# Piyasa verisi için Binance Global adresleri (Binance US kaldırıldı)
 BINANCE_ENDPOINTS = [
     "https://data-api.binance.vision",
     "https://api.binance.com",
@@ -321,7 +342,11 @@ def seans_ozeti_olustur(kayitlar):
       ad: {"onay": 0, "fakeout": 0, "zaman": 0, "stop_avi": 0, "stop_avi_onay": 0}
       for ad in ("ASYA", "AVRUPA", "ABD", "DIGER")
   }
+  tekil = {}
   for k in kayitlar or []:
+    anahtar = (k.get("sembol"), k.get("ts"), k.get("yon"))
+    tekil[anahtar] = k
+  for k in tekil.values():
     d = seanslar[seans_adi_tsi(k.get("ts"))]
     et = k.get("etiket_30m")
     if et == "ONAY":
@@ -407,7 +432,6 @@ def kaydi_degerlendir(k, mumlar, simdi):
     mfe = max(mfe, lehte)
     mae = min(mae, aleyhte)
 
-    # Aynı mumda ikisi de görülürse temkinli davranıp STOP say
     if "sanal_sonuc" not in k:
       if aleyhte <= -SANAL_SL_PCT:
         sanal_pozisyon_kapat(k, "STOP", -SANAL_SL_PCT)
@@ -415,7 +439,6 @@ def kaydi_degerlendir(k, mumlar, simdi):
       elif lehte >= SANAL_TP_PCT:
         sanal_pozisyon_kapat(k, "TP", SANAL_TP_PCT)
 
-    # Stop avı yalnız ASAGI sinyalde: geri toplanma = fiyatın YUKARI dönmesi
     if k.get("stop_avi_suphesi") and k.get("reclaim_durum") is None:
       donus_pct = ((kapanis - giris) / giris) * 100.0
       if donus_pct >= RECLAIM_ESIK_PCT:
@@ -426,7 +449,6 @@ def kaydi_degerlendir(k, mumlar, simdi):
   k["mfe_pct"] = round(mfe, 3)
   k["mae_pct"] = round(mae, 3)
 
-  # Son 1 dk mumu kapansın diye 60 sn pay
   if simdi >= bitis + 60:
     son_kapanis = float(mumlar[-1][4])
     yonlu = yonlu_sapma_pct(yon, giris, son_kapanis)
@@ -446,7 +468,6 @@ def acik_gozlemleri_guncelle(simdi):
   with gozlem_lock:
     aciklar = [k for k in hafiza_state["kayitlar"] if k.get("etiket_30m") is None]
 
-  # Ağ istekleri kilit dışında yapılır
   veriler = []
   for k in aciklar:
     try:
@@ -503,7 +524,6 @@ def stop_sonrasi_guncelle(simdi):
 
   for k in bekleyen:
     try:
-      # Stop mumunu atla: mum içindeki sıralama bilinemez
       baslangic = int((float(k["stop_ts"]) + 60) * 1000)
       mumlar, _ = binance_get(
           f"/api/v3/klines?symbol={k['sembol']}&interval=1m"
@@ -623,7 +643,6 @@ def sanal_pnl_raporu():
   )
 
 
-# Uzak hafıza okunmadan asla üzerine yazılmaz
 hafiza_yuklendi = False
 son_arsiv_kontrol = 0.0
 ARSIV_KLASORU = "sonuclar"
@@ -641,7 +660,6 @@ def _github_headers():
 
 
 def _github_oku(yol):
-  """(veri, sha) döndürür. Dosya yoksa (None, None); başka her hata fırlatılır."""
   r = requests.get(_github_url(yol), headers=_github_headers(), timeout=10)
   if r.status_code == 404:
     return None, None
@@ -720,7 +738,7 @@ def github_hafiza_kaydet(zorla=False):
 
   for _ in range(2):
     if not hafiza_yuklendi and not github_hafiza_yukle():
-      return  # Okuyamadıysak yazma; sonraki turda tekrar denenir
+      return
     with haber_lock:
       idler = list(gorulen_post_idler)[-200:]
     with uyari_lock:
@@ -754,7 +772,7 @@ def github_hafiza_kaydet(zorla=False):
     print(f"GitHub hafıza yazılamadı: HTTP {r.status_code}")
     if r.status_code not in (409, 422):
       return
-    hafiza_yuklendi = False  # Çakışma: uzaktakini okuyup birleştir
+    hafiza_yuklendi = False
 
 
 def sonuclari_arsivle(simdi):
@@ -767,7 +785,6 @@ def sonuclari_arsivle(simdi):
   gunler = {}
   with gozlem_lock:
     for k in hafiza_state["kayitlar"]:
-      # Stop olanlarda stop sonrası sonuç beklenir (en çok 24 saat)
       takip_bekliyor = (
           k.get("stop_ts")
           and "stop_sonrasi_girise_dondu" not in k
@@ -926,7 +943,7 @@ def veri_cek_ve_hesapla(sembol="BTCUSDT"):
   klines, _ = binance_get(f"/api/v3/klines?symbol={sembol}&interval=15m&limit=61")
   if not klines or len(klines) < 22:
     raise ValueError(f"{sembol} için yetersiz 15m mum verisi")
-  klines = klines[:-1]  # Henüz kapanmamış mumu at
+  klines = klines[:-1]
   kapanislar = [float(k[4]) for k in klines]
   hacimler = [float(k[5]) for k in klines]
 
@@ -1201,7 +1218,6 @@ def kirilim_tara(sembol, simdi, btc_veri):
   rejim = rejim_anahtari_bul(btc_veri[0] if btc_veri else None, bayraklar)
   with gozlem_lock:
     ceza = hafiza_state["rejim_agirlik"].get(rejim, {}).get("ceza", 0.0)
-  # Kilitliyken sinyal yine kaydedilir, yalnızca alarm susturulur
   susturuldu = rejim == "NORMAL" and float(ceza or 0.0) >= NORMAL_CEZA_LIMIT
 
   with uyari_lock:
@@ -1334,7 +1350,6 @@ def keepalive_dongusu():
       print(f"Keep-alive ping hatası: {e}")
 
 
-# Bu handler EN ÜSTTE kalmalı: yetkisiz herkesi burada durdurur
 @bot.message_handler(func=lambda m: m.chat.id not in IZINLI_IDLER)
 def yetkisiz_mesaj(message):
   bot.send_message(message.chat.id, f"⛔ Yetkiniz yok. Chat ID: {message.chat.id}")
@@ -1541,6 +1556,7 @@ def genel_cevap(message):
 
 
 def botu_calistir():
+  telegram_komut_menusunu_guncelle()
   while True:
     try:
       bot.infinity_polling(
