@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798721784.3891392,
+  "guncelleme_ts": 1798722694.3991632,
   "kayitlar": [
     {
       "id": 1,
@@ -1220,7 +1220,7 @@
       "bayraklar": [],
       "rejim": "BTC_ZAYIF",
       "ts": 1798720288.4983764,
-      "etiket_30m": null,
+      "etiket_30m": "ONAY",
       "hacim_orani": 69.87,
       "rsi": 70.09,
       "bb_genislik": 2.105,
@@ -1232,6 +1232,37 @@
       "stop_avi_skor": 0.0,
       "mfe_pct": 1.472,
       "mae_pct": -0.275,
+      "reclaim_pct": null,
+      "reclaim_durum": null,
+      "reclaim_ts": null,
+      "reclaim_yeniden_giris_adayi": false,
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": 1.249,
+      "sanal_cikis_ts": 1798722170.395571
+    },
+    {
+      "id": 68,
+      "sembol": "SOLUSDT",
+      "yon": "YUKARI",
+      "piyasa": "FUTURES_SANAL",
+      "fiyat": 62.59,
+      "btc_hacim": -36.458238213592544,
+      "btc_deg15": -0.11921259376879156,
+      "bayraklar": [],
+      "rejim": "BTC_ZAYIF",
+      "ts": 1798722233.4843578,
+      "etiket_30m": null,
+      "hacim_orani": 374.8,
+      "rsi": 93.03,
+      "bb_genislik": 3.489,
+      "seans": "ABD",
+      "sinyal_tipi": "KIRILIM",
+      "veri_havuzu": "v2_baglam",
+      "alarm_susturuldu": false,
+      "stop_avi_suphesi": false,
+      "stop_avi_skor": 0.0,
+      "mfe_pct": 0.08,
+      "mae_pct": -0.431,
       "reclaim_pct": null,
       "reclaim_durum": null,
       "reclaim_ts": null,
@@ -1276,9 +1307,9 @@
       "ceza": 0.327
     },
     "BTC_ZAYIF": {
-      "onay": 13,
+      "onay": 14,
       "fakeout": 23,
-      "ceza": 0.111
+      "ceza": 0.097
     },
     "FED_PENCERESI": {
       "onay": 2,
@@ -1292,20 +1323,20 @@
     }
   },
   "sanal_ozet": {
-    "islem": 66,
+    "islem": 67,
     "tp": 2,
     "stop": 3,
-    "zaman": 61,
-    "net_pnl_pct": 2.42,
+    "zaman": 62,
+    "net_pnl_pct": 3.669,
     "tp_stop_pnl_pct": -0.52,
-    "zaman_pnl_pct": 2.94,
-    "zaman_ort_pct": 0.048
+    "zaman_pnl_pct": 4.189,
+    "zaman_ort_pct": 0.068
   },
   "uyari_zamanlari": {
     "pump": {},
     "kirilma": {
       "ETHUSDT": 1798709642.1933656,
-      "SOLUSDT": 1798720288.4983764,
+      "SOLUSDT": 1798722233.4843578,
       "BTCUSDT": 1798709642.1933656
     },
     "sikisma": {
