@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798704089.5851228,
+  "guncelleme_ts": 1798705003.3960366,
   "kayitlar": [
     {
       "id": 1,
@@ -1101,7 +1101,37 @@
       "stop_avi_suphesi": false,
       "stop_avi_skor": 0.0,
       "mfe_pct": 0.023,
-      "mae_pct": -0.261,
+      "mae_pct": -0.586,
+      "reclaim_pct": null,
+      "reclaim_durum": null,
+      "reclaim_ts": null,
+      "reclaim_yeniden_giris_adayi": false
+    },
+    {
+      "id": 64,
+      "sembol": "SOLUSDT",
+      "yon": "ASAGI",
+      "piyasa": "FUTURES_SANAL",
+      "fiyat": 60.82,
+      "btc_hacim": 70.67889739280537,
+      "btc_deg15": -0.09954056999254002,
+      "bayraklar": [
+        "FED_PENCERESI (144dk)"
+      ],
+      "rejim": "FED_PENCERESI",
+      "ts": 1798704475.2901359,
+      "etiket_30m": null,
+      "hacim_orani": 99.02,
+      "rsi": 48.34,
+      "bb_genislik": 0.829,
+      "seans": "AVRUPA",
+      "sinyal_tipi": "KIRILIM",
+      "veri_havuzu": "v2_baglam",
+      "alarm_susturuldu": false,
+      "stop_avi_suphesi": true,
+      "stop_avi_skor": 1.0,
+      "mfe_pct": 0.049,
+      "mae_pct": -0.099,
       "reclaim_pct": null,
       "reclaim_durum": null,
       "reclaim_ts": null,
@@ -1113,6 +1143,7 @@
     "ninjanewstr/12501",
     "ninjanewstr/12516",
     "ninjanewstr/12515",
+    "ninjanewstr/12525",
     "ninjanewstr/12507",
     "ninjanewstr/12508",
     "ninjanewstr/12511",
@@ -1174,7 +1205,7 @@
     "pump": {},
     "kirilma": {
       "ETHUSDT": 1798679030.693658,
-      "SOLUSDT": 1798679030.693658,
+      "SOLUSDT": 1798704475.2901359,
       "BTCUSDT": 1798667392.3888035
     },
     "sikisma": {
