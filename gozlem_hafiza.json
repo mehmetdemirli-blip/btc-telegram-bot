@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798680348.5881088,
+  "guncelleme_ts": 1798681255.184075,
   "kayitlar": [
     {
       "id": 1,
@@ -1026,7 +1026,7 @@
       "bayraklar": [],
       "rejim": "BTC_ZAYIF",
       "ts": 1798679030.693658,
-      "etiket_30m": null,
+      "etiket_30m": "FAKEOUT",
       "hacim_orani": 176.04,
       "rsi": 82.34,
       "bb_genislik": 5.351,
@@ -1037,11 +1037,14 @@
       "stop_avi_suphesi": false,
       "stop_avi_skor": 0.0,
       "mfe_pct": 0.545,
-      "mae_pct": -0.371,
+      "mae_pct": -0.567,
       "reclaim_pct": null,
       "reclaim_durum": null,
       "reclaim_ts": null,
-      "reclaim_yeniden_giris_adayi": false
+      "reclaim_yeniden_giris_adayi": false,
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": -0.616,
+      "sanal_cikis_ts": 1798680930.3936808
     },
     {
       "id": 62,
@@ -1054,7 +1057,7 @@
       "bayraklar": [],
       "rejim": "BTC_ZAYIF",
       "ts": 1798679030.693658,
-      "etiket_30m": null,
+      "etiket_30m": "FAKEOUT",
       "hacim_orani": 65.29,
       "rsi": 78.29,
       "bb_genislik": 5.311,
@@ -1065,11 +1068,14 @@
       "stop_avi_suphesi": false,
       "stop_avi_skor": 0.0,
       "mfe_pct": 0.21,
-      "mae_pct": -0.517,
+      "mae_pct": -0.969,
       "reclaim_pct": null,
       "reclaim_durum": null,
       "reclaim_ts": null,
-      "reclaim_yeniden_giris_adayi": false
+      "reclaim_yeniden_giris_adayi": false,
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": -1.014,
+      "sanal_cikis_ts": 1798680930.3937254
     }
   ],
   "gorulen_idler": [
@@ -1109,8 +1115,8 @@
     },
     "BTC_ZAYIF": {
       "onay": 13,
-      "fakeout": 21,
-      "ceza": 0.094
+      "fakeout": 23,
+      "ceza": 0.111
     },
     "FED_PENCERESI": {
       "onay": 2,
@@ -1124,14 +1130,14 @@
     }
   },
   "sanal_ozet": {
-    "islem": 60,
+    "islem": 62,
     "tp": 2,
     "stop": 3,
-    "zaman": 55,
-    "net_pnl_pct": 5.254,
+    "zaman": 57,
+    "net_pnl_pct": 3.624,
     "tp_stop_pnl_pct": -0.52,
-    "zaman_pnl_pct": 5.774,
-    "zaman_ort_pct": 0.105
+    "zaman_pnl_pct": 4.144,
+    "zaman_ort_pct": 0.073
   },
   "uyari_zamanlari": {
     "pump": {},
