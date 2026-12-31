@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798702219.7894855,
+  "guncelleme_ts": 1798703180.183451,
   "kayitlar": [
     {
       "id": 1,
@@ -1076,6 +1076,36 @@
       "sanal_sonuc": "ZAMAN",
       "sanal_pnl_pct": -1.014,
       "sanal_cikis_ts": 1798680930.3937254
+    },
+    {
+      "id": 63,
+      "sembol": "BTCUSDT",
+      "yon": "YUKARI",
+      "piyasa": "FUTURES_SANAL",
+      "fiyat": 51350.68,
+      "btc_hacim": 80.8952107753687,
+      "btc_deg15": 0.3743812147477321,
+      "bayraklar": [
+        "FED_PENCERESI (166dk)"
+      ],
+      "rejim": "FED_PENCERESI",
+      "ts": 1798703177.584977,
+      "etiket_30m": null,
+      "hacim_orani": 80.9,
+      "rsi": 51.89,
+      "bb_genislik": 1.329,
+      "seans": "ASYA",
+      "sinyal_tipi": "SIKISMA",
+      "veri_havuzu": "v2_baglam",
+      "alarm_susturuldu": false,
+      "stop_avi_suphesi": false,
+      "stop_avi_skor": 0.0,
+      "mfe_pct": 0.0,
+      "mae_pct": 0.0,
+      "reclaim_pct": null,
+      "reclaim_durum": null,
+      "reclaim_ts": null,
+      "reclaim_yeniden_giris_adayi": false
     }
   ],
   "gorulen_idler": [
@@ -1099,6 +1129,7 @@
     "ninjanewstr/12510",
     "ninjanewstr/12505",
     "ninjanewstr/12499",
+    "ninjanewstr/12524",
     "ninjanewstr/12503",
     "ninjanewstr/12502",
     "ninjanewstr/12506",
@@ -1148,7 +1179,7 @@
     },
     "sikisma": {
       "ETHUSDT": 1798640194.4822218,
-      "BTCUSDT": 1798556328.2433538,
+      "BTCUSDT": 1798703177.584977,
       "SOLUSDT": 1798598010.3698816
     }
   }
