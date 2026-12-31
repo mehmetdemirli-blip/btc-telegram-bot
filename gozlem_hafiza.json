@@ -1,5 +1,5 @@
 {
- "guncelleme_ts": 1798732620.9369543,
+ "guncelleme_ts": 1798733539.6040034,
  "kayitlar": [
   {
    "id": 1,
@@ -1365,7 +1365,7 @@
    "bayraklar": [],
    "rejim": "NORMAL",
    "ts": 1798731240.3061328,
-   "etiket_30m": null,
+   "etiket_30m": "ONAY",
    "hacim_orani": 80.55,
    "rsi": 39.47,
    "bb_genislik": 1.007,
@@ -1375,11 +1375,15 @@
    "alarm_susturuldu": true,
    "stop_avi_suphesi": true,
    "stop_avi_skor": 0.807,
-   "mfe_pct": 1.122,
+   "mfe_pct": 1.519,
    "mae_pct": -0.005,
-   "reclaim_pct": null,
-   "reclaim_durum": null,
-   "reclaim_ts": null
+   "reclaim_pct": -1.106,
+   "reclaim_durum": "KALICI_KIRILIM",
+   "reclaim_ts": null,
+   "sanal_sonuc": "TP",
+   "sanal_pnl_pct": 1.4,
+   "sanal_cikis_ts": 1798732945.9059875,
+   "arsivlendi": true
   },
   {
    "id": 73,
@@ -1401,8 +1405,34 @@
    "alarm_susturuldu": true,
    "stop_avi_suphesi": true,
    "stop_avi_skor": 1.0,
-   "mfe_pct": 0.089,
+   "mfe_pct": 0.868,
    "mae_pct": -0.004,
+   "reclaim_pct": null,
+   "reclaim_durum": null,
+   "reclaim_ts": null
+  },
+  {
+   "id": 74,
+   "sembol": "ETHUSDT",
+   "yon": "ASAGI",
+   "fiyat": 1604.08,
+   "btc_hacim": 317.54198439996884,
+   "btc_deg15": -1.2598814818821857,
+   "bayraklar": [],
+   "rejim": "NORMAL",
+   "ts": 1798733202.3033328,
+   "etiket_30m": null,
+   "hacim_orani": 113.14,
+   "rsi": 29.85,
+   "bb_genislik": 1.956,
+   "seans": "ABD",
+   "sinyal_tipi": "KIRILIM",
+   "veri_havuzu": "v2_baglam",
+   "alarm_susturuldu": false,
+   "stop_avi_suphesi": true,
+   "stop_avi_skor": 1.0,
+   "mfe_pct": 0.403,
+   "mae_pct": -0.094,
    "reclaim_pct": null,
    "reclaim_durum": null,
    "reclaim_ts": null
@@ -1441,9 +1471,9 @@
  ],
  "rejim_agirlik": {
   "NORMAL": {
-   "onay": 4,
+   "onay": 5,
    "fakeout": 18,
-   "ceza": 0.255
+   "ceza": 0.226
   },
   "BTC_ZAYIF": {
    "onay": 14,
@@ -1462,19 +1492,19 @@
   }
  },
  "sanal_ozet": {
-  "islem": 67,
-  "tp": 2,
+  "islem": 68,
+  "tp": 3,
   "stop": 3,
   "zaman": 62,
-  "net_pnl_pct": 5.558,
-  "tp_stop_pnl_pct": -0.52,
+  "net_pnl_pct": 6.958,
+  "tp_stop_pnl_pct": 0.88,
   "zaman_pnl_pct": 6.078,
   "zaman_ort_pct": 0.098
  },
  "uyari_zamanlari": {
   "pump": {},
   "kirilma": {
-   "ETHUSDT": 1798731240.3061328,
+   "ETHUSDT": 1798733202.3033328,
    "SOLUSDT": 1798724180.9016013,
    "BTCUSDT": 1798732546.9054043
   },
