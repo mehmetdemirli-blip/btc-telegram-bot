@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798711478.5951931,
+  "guncelleme_ts": 1798712381.3952649,
   "kayitlar": [
     {
       "id": 1,
@@ -1156,7 +1156,7 @@
       ],
       "rejim": "FED_PENCERESI",
       "ts": 1798709642.1933656,
-      "etiket_30m": null,
+      "etiket_30m": "FAKEOUT",
       "hacim_orani": 73.46,
       "rsi": 32.17,
       "bb_genislik": 1.255,
@@ -1168,10 +1168,13 @@
       "stop_avi_skor": 0.736,
       "mfe_pct": 0.023,
       "mae_pct": -0.259,
-      "reclaim_pct": null,
-      "reclaim_durum": null,
+      "reclaim_pct": 0.069,
+      "reclaim_durum": "KALICI_KIRILIM",
       "reclaim_ts": null,
-      "reclaim_yeniden_giris_adayi": false
+      "reclaim_yeniden_giris_adayi": false,
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": -0.179,
+      "sanal_cikis_ts": 1798711541.9941823
     },
     {
       "id": 66,
@@ -1186,7 +1189,7 @@
       ],
       "rejim": "FED_PENCERESI",
       "ts": 1798709642.1933656,
-      "etiket_30m": null,
+      "etiket_30m": "FAKEOUT",
       "hacim_orani": 101.03,
       "rsi": 28.33,
       "bb_genislik": 1.436,
@@ -1196,12 +1199,15 @@
       "alarm_susturuldu": false,
       "stop_avi_suphesi": true,
       "stop_avi_skor": 1.0,
-      "mfe_pct": 0.013,
+      "mfe_pct": 0.05,
       "mae_pct": -0.308,
-      "reclaim_pct": null,
-      "reclaim_durum": null,
+      "reclaim_pct": -0.049,
+      "reclaim_durum": "KALICI_KIRILIM",
       "reclaim_ts": null,
-      "reclaim_yeniden_giris_adayi": false
+      "reclaim_yeniden_giris_adayi": false,
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": -0.061,
+      "sanal_cikis_ts": 1798711541.9942567
     }
   ],
   "gorulen_idler": [
@@ -1248,8 +1254,8 @@
     },
     "FED_PENCERESI": {
       "onay": 2,
-      "fakeout": 4,
-      "ceza": 0.133
+      "fakeout": 6,
+      "ceza": 0.2
     },
     "PAZAR_PAZARTESI_22_09_TR": {
       "onay": 0,
@@ -1258,14 +1264,14 @@
     }
   },
   "sanal_ozet": {
-    "islem": 64,
+    "islem": 66,
     "tp": 2,
     "stop": 3,
-    "zaman": 59,
-    "net_pnl_pct": 2.66,
+    "zaman": 61,
+    "net_pnl_pct": 2.42,
     "tp_stop_pnl_pct": -0.52,
-    "zaman_pnl_pct": 3.18,
-    "zaman_ort_pct": 0.054
+    "zaman_pnl_pct": 2.94,
+    "zaman_ort_pct": 0.048
   },
   "uyari_zamanlari": {
     "pump": {},
