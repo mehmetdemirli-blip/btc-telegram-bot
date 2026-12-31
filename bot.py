@@ -268,6 +268,41 @@ def rejim_anahtari_bul(btc_hacim, bayraklar):
   return "NORMAL"
 
 
+def _yon_etiketi(yon):
+  y = str(yon or "").upper()
+  if y in ("YUKARI", "LONG"):
+    return "LONG"
+  if y in ("ASAGI", "SHORT"):
+    return "SHORT"
+  return "DIGER"
+
+
+def yon_ozeti_olustur(kayitlar):
+  ozet = {
+      ad: {"toplam": 0, "onay": 0, "fakeout": 0, "tp": 0, "stop": 0, "pnl": 0.0}
+      for ad in ("LONG", "SHORT")
+  }
+  for k in kayitlar or []:
+    y = _yon_etiketi(k.get("yon"))
+    if y not in ozet:
+      continue
+    d = ozet[y]
+    d["toplam"] += 1
+    et = k.get("etiket_30m")
+    if et == "ONAY":
+      d["onay"] += 1
+    elif et == "FAKEOUT":
+      d["fakeout"] += 1
+    sonuc = str(k.get("sanal_sonuc", "")).upper()
+    if sonuc == "TP":
+      d["tp"] += 1
+    elif sonuc in ("STOP", "SL"):
+      d["stop"] += 1
+    if "sanal_pnl_pct" in k:
+      d["pnl"] += float(k.get("sanal_pnl_pct") or 0.0)
+  return ozet
+
+
 def seans_adi_tsi(ts):
   if not ts:
     return "DIGER"
@@ -551,8 +586,14 @@ def sanal_ozeti_guncelle():
 def sanal_pnl_raporu():
   with gozlem_lock:
     s = dict(hafiza_state.get("sanal_ozet", {}))
-    kayit_sayisi = len(hafiza_state["kayitlar"])
-    kapanan = [dict(k) for k in hafiza_state["kayitlar"] if "sanal_pnl_pct" in k]
+    kayit_kopya = [dict(k) for k in hafiza_state["kayitlar"]]
+    kayit_sayisi = len(kayit_kopya)
+    kapanan = [k for k in kayit_kopya if "sanal_pnl_pct" in k]
+  yon_oz = yon_ozeti_olustur(kayit_kopya)
+  yon_satiri = (
+      f"\n• LONG: `{yon_oz['LONG']['toplam']}` (TP `{yon_oz['LONG']['tp']}` / STOP `{yon_oz['LONG']['stop']}`, PnL `%{yon_oz['LONG']['pnl']:+.3f}`)"
+      f"\n• SHORT: `{yon_oz['SHORT']['toplam']}` (TP `{yon_oz['SHORT']['tp']}` / STOP `{yon_oz['SHORT']['stop']}`, PnL `%{yon_oz['SHORT']['pnl']:+.3f}`)"
+  )
   ayrim = ""
   for ad, susturulmus in (("Alarmlı", False), ("Susturulan", True)):
     grup = [k for k in kapanan if bool(k.get("alarm_susturuldu")) == susturulmus]
@@ -576,6 +617,7 @@ def sanal_pnl_raporu():
       f"• Net Sanal PnL: `%{s.get('net_pnl_pct', 0.0):+.3f}` (Komisyon: `%{SANAL_KOMISYON_PCT:.2f}`)\n"
       f"• TP/STOP PnL: `%{s.get('tp_stop_pnl_pct', 0.0):+.3f}`\n"
       f"• Zaman Çıkışı PnL: `%{s.get('zaman_pnl_pct', 0.0):+.3f}` (Ort: `%{s.get('zaman_ort_pct', 0.0):+.3f}`)"
+      + yon_satiri
       + ayrim
       + yedek_not
   )
@@ -1052,6 +1094,7 @@ def ogrenme_raporu_olustur():
   fakeout = sum(1 for k in etiketli if k["etiket_30m"] == "FAKEOUT")
   oran = (onay / len(etiketli) * 100) if etiketli else 0.0
   kalici = "🟢 GitHub Aktif" if (GITHUB_TOKEN and GITHUB_REPO) else "🟡 RAM (Token Yok)"
+  yon_oz = yon_ozeti_olustur(kayitlar)
   seanslar = seans_ozeti_olustur(kayitlar)
 
   mfe_kayitlar = [float(k["mfe_pct"]) for k in kayitlar if k.get("mfe_pct") is not None]
@@ -1065,6 +1108,7 @@ def ogrenme_raporu_olustur():
       "━━━━━━━━━━━━━━━━━━",
       f"💾 *Hafıza:* {kalici} | *Kayıt:* `{len(kayitlar)}`",
       f"✅ *Onay:* `{onay}` | ⚠️ *Fakeout:* `{fakeout}` | *İsabet:* `%{oran:.1f}`",
+      f"↕️ *LONG / SHORT:* `{yon_oz['LONG']['toplam']}` (`{yon_oz['LONG']['onay']}`/`{yon_oz['LONG']['fakeout']}`) | `{yon_oz['SHORT']['toplam']}` (`{yon_oz['SHORT']['onay']}`/`{yon_oz['SHORT']['fakeout']}`)",
       f"📏 *MFE/MAE Ort:* `%{mfe_ort:+.2f}` / `%{mae_ort:+.2f}` | *Reclaim:* `{reclaim_sayisi}`",
       "━━━━━━━━━━━━━━━━━━",
   ]
