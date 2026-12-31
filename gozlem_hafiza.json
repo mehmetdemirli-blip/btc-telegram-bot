@@ -1,5 +1,5 @@
 {
-  "guncelleme_ts": 1798705912.8889647,
+  "guncelleme_ts": 1798706818.2973723,
   "kayitlar": [
     {
       "id": 1,
@@ -1123,7 +1123,7 @@
       ],
       "rejim": "FED_PENCERESI",
       "ts": 1798704475.2901359,
-      "etiket_30m": null,
+      "etiket_30m": "FAKEOUT",
       "hacim_orani": 99.02,
       "rsi": 48.34,
       "bb_genislik": 0.829,
@@ -1134,11 +1134,14 @@
       "stop_avi_suphesi": true,
       "stop_avi_skor": 1.0,
       "mfe_pct": 0.197,
-      "mae_pct": -0.312,
-      "reclaim_pct": null,
-      "reclaim_durum": null,
+      "mae_pct": -0.329,
+      "reclaim_pct": 0.214,
+      "reclaim_durum": "KALICI_KIRILIM",
       "reclaim_ts": null,
-      "reclaim_yeniden_giris_adayi": false
+      "reclaim_yeniden_giris_adayi": false,
+      "sanal_sonuc": "ZAMAN",
+      "sanal_pnl_pct": -0.324,
+      "sanal_cikis_ts": 1798706363.296858
     }
   ],
   "gorulen_idler": [
@@ -1185,8 +1188,8 @@
     },
     "FED_PENCERESI": {
       "onay": 2,
-      "fakeout": 3,
-      "ceza": 0.08
+      "fakeout": 4,
+      "ceza": 0.133
     },
     "PAZAR_PAZARTESI_22_09_TR": {
       "onay": 0,
@@ -1195,14 +1198,14 @@
     }
   },
   "sanal_ozet": {
-    "islem": 63,
+    "islem": 64,
     "tp": 2,
     "stop": 3,
-    "zaman": 58,
-    "net_pnl_pct": 2.984,
+    "zaman": 59,
+    "net_pnl_pct": 2.66,
     "tp_stop_pnl_pct": -0.52,
-    "zaman_pnl_pct": 3.504,
-    "zaman_ort_pct": 0.06
+    "zaman_pnl_pct": 3.18,
+    "zaman_ort_pct": 0.054
   },
   "uyari_zamanlari": {
     "pump": {},
