@@ -1,5 +1,5 @@
 {
- "guncelleme_ts": 1798823592.330469,
+ "guncelleme_ts": 1798824495.9353983,
  "kayitlar": [
   {
    "id": 1,
@@ -1744,6 +1744,32 @@
    "sanal_pnl_pct": -0.489,
    "sanal_cikis_ts": 1798816763.2270637,
    "arsivlendi": true
+  },
+  {
+   "id": 85,
+   "sembol": "ETHUSDT",
+   "yon": "YUKARI",
+   "fiyat": 1624.8,
+   "btc_hacim": 0.8951018396764043,
+   "btc_deg15": 0.47109534396936326,
+   "bayraklar": [],
+   "rejim": "NORMAL",
+   "ts": 1798823907.2443311,
+   "etiket_30m": null,
+   "hacim_orani": 176.96,
+   "rsi": 52.15,
+   "bb_genislik": 1.197,
+   "seans": "ABD",
+   "sinyal_tipi": "SIKISMA",
+   "veri_havuzu": "v2_baglam",
+   "alarm_susturuldu": false,
+   "stop_avi_suphesi": false,
+   "stop_avi_skor": 0.0,
+   "mfe_pct": 0.053,
+   "mae_pct": -0.119,
+   "reclaim_pct": null,
+   "reclaim_durum": null,
+   "reclaim_ts": null
   }
  ],
  "gorulen_idler": [
@@ -1819,7 +1845,7 @@
    "BTCUSDT": 1798813878.335342
   },
   "sikisma": {
-   "ETHUSDT": 1798640194.4822218,
+   "ETHUSDT": 1798823907.2443311,
    "BTCUSDT": 1798763655.322202,
    "SOLUSDT": 1798792219.0322325
   }
