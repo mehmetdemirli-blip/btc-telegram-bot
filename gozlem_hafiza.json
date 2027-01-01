@@ -1,5 +1,5 @@
 {
- "guncelleme_ts": 1798792806.0303977,
+ "guncelleme_ts": 1798793722.5318289,
  "kayitlar": [
   {
    "id": 1,
@@ -1495,8 +1495,34 @@
    "alarm_susturuldu": false,
    "stop_avi_suphesi": false,
    "stop_avi_skor": 0.0,
-   "mfe_pct": 0.166,
+   "mfe_pct": 0.266,
    "mae_pct": -0.083,
+   "reclaim_pct": null,
+   "reclaim_durum": null,
+   "reclaim_ts": null
+  },
+  {
+   "id": 77,
+   "sembol": "SOLUSDT",
+   "yon": "YUKARI",
+   "fiyat": 60.32,
+   "btc_hacim": -31.6492664631718,
+   "btc_deg15": 0.02441295052368897,
+   "bayraklar": [],
+   "rejim": "BTC_ZAYIF",
+   "ts": 1798792867.3906405,
+   "etiket_30m": null,
+   "hacim_orani": 59.64,
+   "rsi": 65.59,
+   "bb_genislik": 0.757,
+   "seans": "AVRUPA",
+   "sinyal_tipi": "KIRILIM",
+   "veri_havuzu": "v2_baglam",
+   "alarm_susturuldu": false,
+   "stop_avi_suphesi": false,
+   "stop_avi_skor": 0.0,
+   "mfe_pct": 0.083,
+   "mae_pct": -0.099,
    "reclaim_pct": null,
    "reclaim_durum": null,
    "reclaim_ts": null
@@ -1571,7 +1597,7 @@
   "pump": {},
   "kirilma": {
    "ETHUSDT": 1798733202.3033328,
-   "SOLUSDT": 1798724180.9016013,
+   "SOLUSDT": 1798792867.3906405,
    "BTCUSDT": 1798732546.9054043
   },
   "sikisma": {
