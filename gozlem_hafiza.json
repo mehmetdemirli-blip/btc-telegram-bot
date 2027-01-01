@@ -1,5 +1,5 @@
 {
- "guncelleme_ts": 1798765152.4246051,
+ "guncelleme_ts": 1798766058.8279765,
  "kayitlar": [
   {
    "id": 1,
@@ -1455,7 +1455,7 @@
    "bayraklar": [],
    "rejim": "NORMAL",
    "ts": 1798763655.322202,
-   "etiket_30m": null,
+   "etiket_30m": "FAKEOUT",
    "hacim_orani": 75.15,
    "rsi": 57.55,
    "bb_genislik": 1.023,
@@ -1469,7 +1469,11 @@
    "mae_pct": -0.475,
    "reclaim_pct": null,
    "reclaim_durum": null,
-   "reclaim_ts": null
+   "reclaim_ts": null,
+   "sanal_sonuc": "ZAMAN",
+   "sanal_pnl_pct": -0.411,
+   "sanal_cikis_ts": 1798765538.0311377,
+   "arsivlendi": true
   }
  ],
  "gorulen_idler": [
@@ -1506,8 +1510,8 @@
  "rejim_agirlik": {
   "NORMAL": {
    "onay": 7,
-   "fakeout": 18,
-   "ceza": 0.176
+   "fakeout": 19,
+   "ceza": 0.185
   },
   "BTC_ZAYIF": {
    "onay": 14,
@@ -1526,14 +1530,14 @@
   }
  },
  "sanal_ozet": {
-  "islem": 70,
+  "islem": 71,
   "tp": 3,
   "stop": 3,
-  "zaman": 64,
-  "net_pnl_pct": 8.865,
+  "zaman": 65,
+  "net_pnl_pct": 8.454,
   "tp_stop_pnl_pct": 0.88,
-  "zaman_pnl_pct": 7.985,
-  "zaman_ort_pct": 0.125
+  "zaman_pnl_pct": 7.574,
+  "zaman_ort_pct": 0.117
  },
  "uyari_zamanlari": {
   "pump": {},
