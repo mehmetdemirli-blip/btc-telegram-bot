@@ -1,5 +1,5 @@
 {
- "guncelleme_ts": 1798799167.0327814,
+ "guncelleme_ts": 1798800086.0247927,
  "kayitlar": [
   {
    "id": 1,
@@ -1562,7 +1562,8 @@
    "reclaim_ts": null,
    "sanal_sonuc": "ZAMAN",
    "sanal_pnl_pct": 0.181,
-   "sanal_cikis_ts": 1798798640.3285758
+   "sanal_cikis_ts": 1798798640.3285758,
+   "arsivlendi": true
   },
   {
    "id": 79,
@@ -1585,7 +1586,7 @@
    "stop_avi_suphesi": false,
    "stop_avi_skor": 0.0,
    "mfe_pct": 0.059,
-   "mae_pct": -0.141,
+   "mae_pct": -0.178,
    "reclaim_pct": null,
    "reclaim_durum": null,
    "reclaim_ts": null
@@ -1611,7 +1612,7 @@
    "stop_avi_suphesi": false,
    "stop_avi_skor": 0.0,
    "mfe_pct": 0.148,
-   "mae_pct": -0.132,
+   "mae_pct": -0.362,
    "reclaim_pct": null,
    "reclaim_durum": null,
    "reclaim_ts": null
