@@ -1,5 +1,5 @@
 {
- "guncelleme_ts": 1798795537.9306238,
+ "guncelleme_ts": 1798796440.3273685,
  "kayitlar": [
   {
    "id": 1,
@@ -1532,7 +1532,8 @@
    "reclaim_ts": null,
    "sanal_sonuc": "ZAMAN",
    "sanal_pnl_pct": -0.017,
-   "sanal_cikis_ts": 1798794761.8297184
+   "sanal_cikis_ts": 1798794761.8297184,
+   "arsivlendi": true
   }
  ],
  "gorulen_idler": [
