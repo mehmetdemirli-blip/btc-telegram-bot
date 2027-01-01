@@ -1227,7 +1227,7 @@ def kirilim_tara(sembol, simdi, btc_veri):
   kirilma_kaydedildi = False
   if simdi - son_kirilma > TARAMA_BEKLEME_SN:
     yon = "YUKARI" if fiyat >= bb_ust else ("ASAGI" if fiyat <= bb_alt else None)
-    if yon and sinyal_gecerli_mi(rejim, hacim_orani, rsi, 0.0, yon):
+    if yon and sinyal_gecerli_mi(rejim, hacim_orani, rsi, ceza, yon):
       stop_avi_mi, stop_avi_skor = stop_avi_suphesi_kontrol(
           sembol, fiyat, bb_alt, sma20, hacim_orani
       )
@@ -1262,16 +1262,15 @@ def kirilim_tara(sembol, simdi, btc_veri):
         )
 
   if "SIKIŞMA" in bb_durum and (simdi - son_sikisma > SIKISMA_BEKLEME_SN):
-    yukari_egilim = (
-        sinyal_gecerli_mi(rejim, hacim_orani, rsi, 0.0, "YUKARI")
-        and (fiyat >= bb_ust * 0.995 or rsi >= 58)
-    )
-    if yukari_egilim:
+    fiyat_yukari = fiyat >= sma20 and fiyat >= bb_ust * 0.995
+    fiyat_asagi = fiyat <= sma20 and fiyat <= bb_alt * 1.005
+    aday_yon = "YUKARI" if fiyat_yukari else ("ASAGI" if fiyat_asagi else None)
+    if aday_yon and sinyal_gecerli_mi(rejim, hacim_orani, rsi, ceza, aday_yon):
       with uyari_lock:
         son_sikisma_uyari[sembol] = simdi
       if gozlem_aktif and not kirilma_kaydedildi:
         gozlem_kaydet_ve_etiketle(
-            simdi, sembol, "YUKARI", fiyat, btc_veri, bayraklar,
+            simdi, sembol, aday_yon, fiyat, btc_veri, bayraklar,
             alarm_susturuldu=susturuldu,
             hacim_orani=hacim_orani,
             rsi=rsi,
@@ -1279,8 +1278,9 @@ def kirilim_tara(sembol, simdi, btc_veri):
             sinyal_tipi="SIKISMA",
         )
       if not susturuldu:
+        etiket = "YUKARI PATLAMA ADAYI" if aday_yon == "YUKARI" else "AŞAĞI KIRILIM ADAYI"
         alarm_gonder(
-            f"🔥📈 *SIKIŞMA → YUKARI PATLAMA ADAYI* (`{coin_adi}`)\n"
+            f"🔥 *SIKIŞMA → {etiket}* (`{coin_adi}`)\n"
             f"💰 `{fiyat_formatla(fiyat)}` | Bant `%{bb_genislik:.2f}` | Hacim `%{hacim_orani:+.0f}` | RSI `{rsi:.1f}`"
         )
 
