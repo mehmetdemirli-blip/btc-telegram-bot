@@ -1,5 +1,5 @@
 {
- "guncelleme_ts": 1798798254.5306563,
+ "guncelleme_ts": 1798799167.0327814,
  "kayitlar": [
   {
    "id": 1,
@@ -1545,7 +1545,7 @@
    "bayraklar": [],
    "rejim": "BTC_ZAYIF",
    "ts": 1798796755.2329056,
-   "etiket_30m": null,
+   "etiket_30m": "FAKEOUT",
    "hacim_orani": 83.62,
    "rsi": 76.84,
    "bb_genislik": 1.117,
@@ -1557,6 +1557,61 @@
    "stop_avi_skor": 0.0,
    "mfe_pct": 0.462,
    "mae_pct": -0.033,
+   "reclaim_pct": null,
+   "reclaim_durum": null,
+   "reclaim_ts": null,
+   "sanal_sonuc": "ZAMAN",
+   "sanal_pnl_pct": 0.181,
+   "sanal_cikis_ts": 1798798640.3285758
+  },
+  {
+   "id": 79,
+   "sembol": "ETHUSDT",
+   "yon": "YUKARI",
+   "fiyat": 1615.53,
+   "btc_hacim": -26.496609150272242,
+   "btc_deg15": 0.09832577543145149,
+   "bayraklar": [],
+   "rejim": "BTC_ZAYIF",
+   "ts": 1798798703.4272032,
+   "etiket_30m": null,
+   "hacim_orani": 133.02,
+   "rsi": 76.38,
+   "bb_genislik": 1.506,
+   "seans": "AVRUPA",
+   "sinyal_tipi": "KIRILIM",
+   "veri_havuzu": "v2_baglam",
+   "alarm_susturuldu": false,
+   "stop_avi_suphesi": false,
+   "stop_avi_skor": 0.0,
+   "mfe_pct": 0.059,
+   "mae_pct": -0.141,
+   "reclaim_pct": null,
+   "reclaim_durum": null,
+   "reclaim_ts": null
+  },
+  {
+   "id": 80,
+   "sembol": "SOLUSDT",
+   "yon": "YUKARI",
+   "fiyat": 60.79,
+   "btc_hacim": -26.496609150272242,
+   "btc_deg15": 0.09832577543145149,
+   "bayraklar": [],
+   "rejim": "BTC_ZAYIF",
+   "ts": 1798798703.4272032,
+   "etiket_30m": null,
+   "hacim_orani": 161.92,
+   "rsi": 79.05,
+   "bb_genislik": 1.502,
+   "seans": "AVRUPA",
+   "sinyal_tipi": "KIRILIM",
+   "veri_havuzu": "v2_baglam",
+   "alarm_susturuldu": false,
+   "stop_avi_suphesi": false,
+   "stop_avi_skor": 0.0,
+   "mfe_pct": 0.148,
+   "mae_pct": -0.132,
    "reclaim_pct": null,
    "reclaim_durum": null,
    "reclaim_ts": null
@@ -1603,8 +1658,8 @@
   },
   "BTC_ZAYIF": {
    "onay": 14,
-   "fakeout": 25,
-   "ceza": 0.113
+   "fakeout": 26,
+   "ceza": 0.12
   },
   "FED_PENCERESI": {
    "onay": 2,
@@ -1618,20 +1673,20 @@
   }
  },
  "sanal_ozet": {
-  "islem": 73,
+  "islem": 74,
   "tp": 3,
   "stop": 3,
-  "zaman": 67,
-  "net_pnl_pct": 8.453,
+  "zaman": 68,
+  "net_pnl_pct": 8.634,
   "tp_stop_pnl_pct": 0.88,
-  "zaman_pnl_pct": 7.573,
-  "zaman_ort_pct": 0.113
+  "zaman_pnl_pct": 7.754,
+  "zaman_ort_pct": 0.114
  },
  "uyari_zamanlari": {
   "pump": {},
   "kirilma": {
-   "ETHUSDT": 1798733202.3033328,
-   "SOLUSDT": 1798796755.2329056,
+   "ETHUSDT": 1798798703.4272032,
+   "SOLUSDT": 1798798703.4272032,
    "BTCUSDT": 1798732546.9054043
   },
   "sikisma": {
