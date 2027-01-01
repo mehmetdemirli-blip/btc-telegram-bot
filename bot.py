@@ -227,6 +227,9 @@ BINANCE_ENDPOINTS = [
     "https://api.binance.com",
 ]
 
+_4s_cache = {}  # {sembol: (ts, kapanis_4s, sma20_4s, bb_ust_4s, bb_alt_4s)}
+_4s_lock = threading.Lock()
+
 
 @app.route("/")
 def home():
@@ -407,8 +410,54 @@ def yonlu_sapma_pct(yon, giris, fiyat):
   return ((giris - fiyat) / giris) * 100.0
 
 
+def _4s_baglam_getir(sembol, simdi):
+  if not sembol:
+    return None
+  with _4s_lock:
+    hit = _4s_cache.get(sembol)
+    if hit and (simdi - hit[0]) < 600:
+      return hit[1:]
+  try:
+    klines, _ = binance_get(f"/api/v3/klines?symbol={sembol}&interval=4h&limit=25")
+  except Exception as e:
+    print(f"4s bağlam hatası ({sembol}): {e}")
+    return None
+  if not klines or len(klines) < 20:
+    return None
+  mumlar = klines[:-1] if len(klines) > 20 else klines
+  kapanislar = [float(m[4]) for m in mumlar]
+  sma20 = sum(kapanislar[-20:]) / 20.0
+  bb_ust, bb_alt, _, _ = bollinger_hesapla(kapanislar)
+  son = kapanislar[-1]
+  deger = (son, sma20, bb_ust, bb_alt)
+  with _4s_lock:
+    _4s_cache[sembol] = (simdi, *deger)
+  return deger
+
+
+def yon_kalicilik_sinifla(yon, giris, son_fiyat, mfe_30m, mae_30m, baglam_4s):
+  yon_u = str(yon or "YUKARI").upper()
+  yonlu_30m = yonlu_sapma_pct(yon_u, giris, son_fiyat)
+  if yonlu_30m is None:
+    return "BELIRSIZ"
+  if not baglam_4s:
+    return "KALICI_YUKARI" if yonlu_30m >= 0.5 else "GECICI_VEYA_TERS"
+  f4, sma4, ust4, alt4 = baglam_4s
+  if yon_u in ("ASAGI", "SHORT"):
+    if f4 <= alt4 or (f4 < sma4 and yonlu_30m >= 0.5):
+      return "KALICI_ASAGI_PATLAMA"
+    if mfe_30m >= RECLAIM_ESIK_PCT or f4 >= sma4:
+      return "GECICI_DUSUS_TOPARLANMA"
+    return "KARARSIZ_DUSUS"
+  if f4 >= ust4 or (f4 > sma4 and yonlu_30m >= 0.5):
+    return "KALICI_YUKARI_PATLAMA"
+  if mae_30m <= -0.5 or f4 < sma4:
+    return "GECICI_YUKSELIS_FAKEOUT"
+  return "KARARSIZ_YUKARI"
+
+
 def kaydi_degerlendir(k, mumlar, simdi):
-  """1 dk mumlarıyla MFE/MAE, TP/STOP, reclaim ve 30 dk etiketini işler."""
+  """1 dk mumlarıyla MFE/MAE, TP/STOP, reclaim, 4s kıyas ve 30 dk etiketini işler."""
   if k.get("etiket_30m") is not None:
     return False
 
@@ -460,6 +509,10 @@ def kaydi_degerlendir(k, mumlar, simdi):
     if k.get("stop_avi_suphesi") and k.get("reclaim_durum") is None:
       k["reclaim_pct"] = round(((son_kapanis - giris) / giris) * 100.0, 3)
       k["reclaim_durum"] = "KALICI_KIRILIM"
+    baglam_4s = _4s_baglam_getir(k.get("sembol"), simdi)
+    k["baglam_4s_etiket"] = yon_kalicilik_sinifla(
+        yon, giris, son_kapanis, k["mfe_pct"], k["mae_pct"], baglam_4s
+    )
 
   return True
 
@@ -1094,6 +1147,7 @@ def gozlem_kaydet_ve_etiketle(
         "reclaim_pct": None,
         "reclaim_durum": None,
         "reclaim_ts": None,
+        "baglam_4s_etiket": None,
     })
     if len(kayitlar) > MAX_GOZLEM_KAYIT:
       del kayitlar[: len(kayitlar) - MAX_GOZLEM_KAYIT]
@@ -1120,6 +1174,11 @@ def ogrenme_raporu_olustur():
   mfe_ort = (sum(mfe_kayitlar) / len(mfe_kayitlar)) if mfe_kayitlar else 0.0
   mae_ort = (sum(mae_kayitlar) / len(mae_kayitlar)) if mae_kayitlar else 0.0
 
+  kalici_dusus = sum(1 for k in kayitlar if k.get("baglam_4s_etiket") == "KALICI_ASAGI_PATLAMA")
+  gecici_dusus = sum(1 for k in kayitlar if k.get("baglam_4s_etiket") == "GECICI_DUSUS_TOPARLANMA")
+  kalici_yukari = sum(1 for k in kayitlar if k.get("baglam_4s_etiket") == "KALICI_YUKARI_PATLAMA")
+  gecici_yukari = sum(1 for k in kayitlar if k.get("baglam_4s_etiket") == "GECICI_YUKSELIS_FAKEOUT")
+
   satirlar = [
       "🧠 *DEMİRLEE ÖĞRENME & HAFIZA RAPORU*",
       "━━━━━━━━━━━━━━━━━━",
@@ -1127,6 +1186,7 @@ def ogrenme_raporu_olustur():
       f"✅ *Onay:* `{onay}` | ⚠️ *Fakeout:* `{fakeout}` | *İsabet:* `%{oran:.1f}`",
       f"↕️ *LONG / SHORT:* `{yon_oz['LONG']['toplam']}` (`{yon_oz['LONG']['onay']}`/`{yon_oz['LONG']['fakeout']}`) | `{yon_oz['SHORT']['toplam']}` (`{yon_oz['SHORT']['onay']}`/`{yon_oz['SHORT']['fakeout']}`)",
       f"📏 *MFE/MAE Ort:* `%{mfe_ort:+.2f}` / `%{mae_ort:+.2f}` | *Reclaim:* `{reclaim_sayisi}`",
+      f"🕯️ *4S Kıyas:* ⬇️ `{kalici_dusus}` / ↩️ `{gecici_dusus}` | ⬆️ `{kalici_yukari}` / 🪤 `{gecici_yukari}`",
       "━━━━━━━━━━━━━━━━━━",
   ]
   for r_adi, d in agirlik.items():
