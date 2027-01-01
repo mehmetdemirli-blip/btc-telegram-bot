@@ -1,5 +1,5 @@
 {
- "guncelleme_ts": 1798814142.429998,
+ "guncelleme_ts": 1798815060.929161,
  "kayitlar": [
   {
    "id": 1,
@@ -1680,6 +1680,58 @@
    "reclaim_pct": null,
    "reclaim_durum": null,
    "reclaim_ts": null
+  },
+  {
+   "id": 83,
+   "sembol": "SOLUSDT",
+   "yon": "ASAGI",
+   "fiyat": 60.25,
+   "btc_hacim": 124.4008399920026,
+   "btc_deg15": -0.46839933806360756,
+   "bayraklar": [],
+   "rejim": "NORMAL",
+   "ts": 1798814203.813092,
+   "etiket_30m": null,
+   "hacim_orani": 68.34,
+   "rsi": 41.76,
+   "bb_genislik": 1.073,
+   "seans": "ABD",
+   "sinyal_tipi": "KIRILIM",
+   "veri_havuzu": "v2_baglam",
+   "alarm_susturuldu": false,
+   "stop_avi_suphesi": true,
+   "stop_avi_skor": 0.783,
+   "mfe_pct": 0.05,
+   "mae_pct": -0.598,
+   "reclaim_pct": 0.415,
+   "reclaim_durum": "GERI_TOPLANDI",
+   "reclaim_ts": 1798814400.0
+  },
+  {
+   "id": 84,
+   "sembol": "ETHUSDT",
+   "yon": "ASAGI",
+   "fiyat": 1609.48,
+   "btc_hacim": 595.6698010848053,
+   "btc_deg15": -0.4004869126961408,
+   "bayraklar": [],
+   "rejim": "NORMAL",
+   "ts": 1798814857.0314877,
+   "etiket_30m": null,
+   "hacim_orani": 323.14,
+   "rsi": 36.31,
+   "bb_genislik": 0.926,
+   "seans": "ABD",
+   "sinyal_tipi": "KIRILIM",
+   "veri_havuzu": "v2_baglam",
+   "alarm_susturuldu": false,
+   "stop_avi_suphesi": true,
+   "stop_avi_skor": 1.0,
+   "mfe_pct": 0.271,
+   "mae_pct": 0.0,
+   "reclaim_pct": null,
+   "reclaim_durum": null,
+   "reclaim_ts": null
   }
  ],
  "gorulen_idler": [
@@ -1750,8 +1802,8 @@
  "uyari_zamanlari": {
   "pump": {},
   "kirilma": {
-   "ETHUSDT": 1798798703.4272032,
-   "SOLUSDT": 1798800667.540351,
+   "ETHUSDT": 1798814857.0314877,
+   "SOLUSDT": 1798814203.813092,
    "BTCUSDT": 1798813878.335342
   },
   "sikisma": {
