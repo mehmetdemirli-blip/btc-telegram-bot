@@ -1,5 +1,5 @@
 {
- "guncelleme_ts": 1798868004.4400346,
+ "guncelleme_ts": 1798868920.3507626,
  "kayitlar": [
   {
    "id": 1,
@@ -1795,8 +1795,35 @@
    "alarm_susturuldu": false,
    "stop_avi_suphesi": true,
    "stop_avi_skor": 1.0,
-   "mfe_pct": 0.0,
-   "mae_pct": 0.0,
+   "mfe_pct": 0.214,
+   "mae_pct": -0.3,
+   "reclaim_pct": null,
+   "reclaim_durum": null,
+   "reclaim_ts": null,
+   "baglam_4s_etiket": null
+  },
+  {
+   "id": 87,
+   "sembol": "SOLUSDT",
+   "yon": "ASAGI",
+   "fiyat": 57.3,
+   "btc_hacim": -5.633430215434199,
+   "btc_deg15": -0.39176153047151274,
+   "bayraklar": [],
+   "rejim": "BTC_ZAYIF",
+   "ts": 1798867999.1532593,
+   "etiket_30m": null,
+   "hacim_orani": 88.43,
+   "rsi": 16.54,
+   "bb_genislik": 1.742,
+   "seans": "ASYA",
+   "sinyal_tipi": "KIRILIM",
+   "veri_havuzu": "v2_baglam",
+   "alarm_susturuldu": false,
+   "stop_avi_suphesi": true,
+   "stop_avi_skor": 0.92,
+   "mfe_pct": 0.192,
+   "mae_pct": -0.279,
    "reclaim_pct": null,
    "reclaim_durum": null,
    "reclaim_ts": null,
@@ -1874,13 +1901,13 @@
   "pump": {},
   "kirilma": {
    "ETHUSDT": 1798867999.1532593,
-   "SOLUSDT": 1798814203.813092,
+   "SOLUSDT": 1798867999.1532593,
    "BTCUSDT": 1798813878.335342
   },
   "sikisma": {
-   "ETHUSDT": 1798823907.2443311,
+   "ETHUSDT": 1798867999.1532593,
    "BTCUSDT": 1798763655.322202,
-   "SOLUSDT": 1798792219.0322325
+   "SOLUSDT": 1798867999.1532593
   }
  }
 }
