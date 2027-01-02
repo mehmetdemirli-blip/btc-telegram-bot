@@ -1,5 +1,5 @@
 {
- "guncelleme_ts": 1798875440.1473958,
+ "guncelleme_ts": 1798876407.548825,
  "kayitlar": [
   {
    "id": 1,
@@ -1836,6 +1836,33 @@
    "sanal_pnl_pct": -0.292,
    "sanal_cikis_ts": 1798869899.7440367,
    "arsivlendi": true
+  },
+  {
+   "id": 88,
+   "sembol": "SOLUSDT",
+   "yon": "ASAGI",
+   "fiyat": 57.36,
+   "btc_hacim": 13.973650719049724,
+   "btc_deg15": -0.25555256775720014,
+   "bayraklar": [],
+   "rejim": "NORMAL",
+   "ts": 1798876076.2468104,
+   "etiket_30m": null,
+   "hacim_orani": 130.29,
+   "rsi": 33.8,
+   "bb_genislik": 1.688,
+   "seans": "ASYA",
+   "sinyal_tipi": "SIKISMA",
+   "veri_havuzu": "v2_baglam",
+   "alarm_susturuldu": false,
+   "stop_avi_suphesi": false,
+   "stop_avi_skor": 0.0,
+   "mfe_pct": 0.157,
+   "mae_pct": -0.052,
+   "reclaim_pct": null,
+   "reclaim_durum": null,
+   "reclaim_ts": null,
+   "baglam_4s_etiket": null
   }
  ],
  "gorulen_idler": [
@@ -1915,7 +1942,7 @@
   "sikisma": {
    "ETHUSDT": 1798867999.1532593,
    "BTCUSDT": 1798763655.322202,
-   "SOLUSDT": 1798867999.1532593
+   "SOLUSDT": 1798876076.2468104
   }
  }
 }
