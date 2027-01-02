@@ -1,5 +1,5 @@
 {
- "guncelleme_ts": 1798878219.9506683,
+ "guncelleme_ts": 1798879122.6480439,
  "kayitlar": [
   {
    "id": 1,
@@ -1865,7 +1865,8 @@
    "baglam_4s_etiket": "KALICI_ASAGI_PATLAMA",
    "sanal_sonuc": "ZAMAN",
    "sanal_pnl_pct": -0.013,
-   "sanal_cikis_ts": 1798877958.6474164
+   "sanal_cikis_ts": 1798877958.6474164,
+   "arsivlendi": true
   }
  ],
  "gorulen_idler": [
