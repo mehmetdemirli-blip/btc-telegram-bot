@@ -1,5 +1,5 @@
 {
- "guncelleme_ts": 1798869836.9425836,
+ "guncelleme_ts": 1798870742.245791,
  "kayitlar": [
   {
    "id": 1,
@@ -1785,7 +1785,7 @@
    "bayraklar": [],
    "rejim": "BTC_ZAYIF",
    "ts": 1798867999.1532593,
-   "etiket_30m": null,
+   "etiket_30m": "FAKEOUT",
    "hacim_orani": 241.19,
    "rsi": 15.36,
    "bb_genislik": 1.884,
@@ -1797,10 +1797,14 @@
    "stop_avi_skor": 1.0,
    "mfe_pct": 0.214,
    "mae_pct": -0.426,
-   "reclaim_pct": null,
-   "reclaim_durum": null,
+   "reclaim_pct": 0.249,
+   "reclaim_durum": "KALICI_KIRILIM",
    "reclaim_ts": null,
-   "baglam_4s_etiket": null
+   "baglam_4s_etiket": "KARARSIZ_DUSUS",
+   "sanal_sonuc": "ZAMAN",
+   "sanal_pnl_pct": -0.349,
+   "sanal_cikis_ts": 1798869899.2534935,
+   "arsivlendi": true
   },
   {
    "id": 87,
@@ -1812,7 +1816,7 @@
    "bayraklar": [],
    "rejim": "BTC_ZAYIF",
    "ts": 1798867999.1532593,
-   "etiket_30m": null,
+   "etiket_30m": "FAKEOUT",
    "hacim_orani": 88.43,
    "rsi": 16.54,
    "bb_genislik": 1.742,
@@ -1827,7 +1831,11 @@
    "reclaim_pct": 0.436,
    "reclaim_durum": "GERI_TOPLANDI",
    "reclaim_ts": 1798869240.0,
-   "baglam_4s_etiket": null
+   "baglam_4s_etiket": "KALICI_ASAGI_PATLAMA",
+   "sanal_sonuc": "ZAMAN",
+   "sanal_pnl_pct": -0.292,
+   "sanal_cikis_ts": 1798869899.7440367,
+   "arsivlendi": true
   }
  ],
  "gorulen_idler": [
@@ -1873,8 +1881,8 @@
   },
   "BTC_ZAYIF": {
    "onay": 14,
-   "fakeout": 29,
-   "ceza": 0.14
+   "fakeout": 31,
+   "ceza": 0.151
   },
   "FED_PENCERESI": {
    "onay": 2,
@@ -1888,14 +1896,14 @@
   }
  },
  "sanal_ozet": {
-  "islem": 81,
+  "islem": 83,
   "tp": 3,
   "stop": 3,
-  "zaman": 75,
-  "net_pnl_pct": 7.47,
+  "zaman": 77,
+  "net_pnl_pct": 6.829,
   "tp_stop_pnl_pct": 0.88,
-  "zaman_pnl_pct": 6.59,
-  "zaman_ort_pct": 0.088
+  "zaman_pnl_pct": 5.949,
+  "zaman_ort_pct": 0.077
  },
  "uyari_zamanlari": {
   "pump": {},
