@@ -1,5 +1,5 @@
 {
- "guncelleme_ts": 1798868920.3507626,
+ "guncelleme_ts": 1798869836.9425836,
  "kayitlar": [
   {
    "id": 1,
@@ -1796,7 +1796,7 @@
    "stop_avi_suphesi": true,
    "stop_avi_skor": 1.0,
    "mfe_pct": 0.214,
-   "mae_pct": -0.3,
+   "mae_pct": -0.426,
    "reclaim_pct": null,
    "reclaim_durum": null,
    "reclaim_ts": null,
@@ -1823,10 +1823,10 @@
    "stop_avi_suphesi": true,
    "stop_avi_skor": 0.92,
    "mfe_pct": 0.192,
-   "mae_pct": -0.279,
-   "reclaim_pct": null,
-   "reclaim_durum": null,
-   "reclaim_ts": null,
+   "mae_pct": -0.489,
+   "reclaim_pct": 0.436,
+   "reclaim_durum": "GERI_TOPLANDI",
+   "reclaim_ts": 1798869240.0,
    "baglam_4s_etiket": null
   }
  ],
